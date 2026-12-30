@@ -1,0 +1,2 @@
+dmesg e /var/log exigem root nesta maquina; nao coletado.
+Para coletar: sudo dmesg | grep -iE 'snd|sof|audio|hda'

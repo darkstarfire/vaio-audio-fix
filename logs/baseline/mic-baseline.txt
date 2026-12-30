@@ -1,0 +1,19 @@
+Microfone bruto, antes de qualquer mudanca (canal esquerdo; 1o segundo descartado)
+gravacao 1: RMS -47.7  pico -22.2  piso p10 -50.9 dBFS
+     20-   80 Hz   -55.1 dBFS
+     80-  250 Hz   -57.9 dBFS
+    250-  500 Hz   -55.1 dBFS
+    500- 1000 Hz   -54.6 dBFS
+   1000- 2000 Hz   -55.6 dBFS
+   2000- 4000 Hz   -67.6 dBFS
+   4000- 8000 Hz   -78.5 dBFS
+   8000-20000 Hz   -76.9 dBFS
+gravacao 2: RMS -48.8  pico -18.2  piso p10 -51.1 dBFS
+     20-   80 Hz   -59.2 dBFS
+     80-  250 Hz   -58.8 dBFS
+    250-  500 Hz   -54.8 dBFS
+    500- 1000 Hz   -56.9 dBFS
+   1000- 2000 Hz   -54.2 dBFS
+   2000- 4000 Hz   -65.0 dBFS
+   4000- 8000 Hz   -72.9 dBFS
+   8000-20000 Hz   -73.8 dBFS

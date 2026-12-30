@@ -1,0 +1,5 @@
+# gravacoes do microfone, binarios e estado pessoal ficam so nesta maquina
+*.wav
+*.so
+__pycache__/
+backups/*/home/

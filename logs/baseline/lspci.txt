@@ -1,0 +1,4 @@
+00:1f.3 Audio device [0403]: Intel Corporation Sunrise Point-LP HD Audio [8086:9d71] (rev 21)
+	DeviceName: Onboard - Sound
+	Subsystem: Realtek Semiconductor Co., Ltd. Device [10ec:11bc]
+	Kernel driver in use: snd_hda_intel

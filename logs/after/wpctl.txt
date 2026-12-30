@@ -1,0 +1,45 @@
+PipeWire 'pipewire-0' [1.6.11, [removido]]
+ └─ Clients:
+        33. WirePlumber                         [1.6.11, usuario@notebook, pid:14989]
+        37. pipewire                            [1.6.11, usuario@notebook, pid:14993]
+        45. xdg-desktop-portal                  [1.6.11, usuario@notebook, pid:14937]
+        48. WirePlumber [client]                [1.6.11, usuario@notebook, pid:14989]
+        66. aplicativo              [1.6.10, usuario@notebook, pid:22885]
+        68. aplicativo              [1.6.11, usuario@notebook, pid:6710]
+        76. pipewire                            [1.6.11, usuario@notebook, pid:15835]
+        85. wpctl                               [1.6.11, usuario@notebook, pid:16668]
+
+Audio
+ ├─ Devices:
+ │      49. Áudio interno                      [alsa]
+ │  
+ ├─ Sinks:
+ │  *   53. Áudio interno Estéreo analógico  [vol: 0.40]
+ │  
+ ├─ Sources:
+ │      54. Áudio interno Estéreo analógico  [vol: 0.23]
+ │  
+ ├─ Filters:
+ │    - filter-chain-15835-8                                        
+ │  *   64. vaio_mic_clean                                               [Audio/Source]
+ │      65. vaio_mic_capture                                             [Stream/Input/Audio]
+ │  
+ └─ Streams:
+
+Video
+ ├─ Devices:
+ │      44. USB 2.0 Camera                      [v4l2]
+ │      55. USB 2.0 Camera                      [v4l2]
+ │  
+ ├─ Sinks:
+ │  
+ ├─ Sources:
+ │  *   62. USB 2.0 Camera (V4L2)              
+ │  
+ ├─ Filters:
+ │  
+ └─ Streams:
+
+Settings
+ └─ Default Configured Devices:
+         0. Audio/Sink    alsa_output.pci-0000_00_1f.3.analog-stereo

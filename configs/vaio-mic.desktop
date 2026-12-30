@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=VAIO microphone noise reduction
+Name[pt_BR]=Redução de ruído do microfone (VAIO)
+Exec=@HOME@/.local/bin/vaio-mic-start
+Terminal=false
+NoDisplay=true
