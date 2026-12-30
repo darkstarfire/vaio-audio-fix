@@ -56,3 +56,6 @@ A voz não fica muda nem perde nível. Com SNR de 5 dB a fidelidade sobe 6,5 dB.
 Testados: apply, revert (mixer ALSA idêntico ao backup), reapply, segunda execução sem duplicar e
 religamento automático após o processo ser encerrado. Não testado: um novo login de verdade. A leitura de
 `~/.config/autostart` pelo Glove foi confirmada no código-fonte.
+
+---
+Saída (alto-falantes): ver [output_validation_report.md](output_validation_report.md).

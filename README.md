@@ -1,6 +1,7 @@
 # vaio-audio-fix
 
-Redução do ruído da ventoinha no microfone interno do Positivo VAIO VJFE41F11X, em Slackware -current.
+Áudio do Positivo VAIO VJFE41F11X em Slackware -current: microfone interno sem o ruído da ventoinha e
+alto-falantes com mais corpo nos graves e menos ressonância.
 Tudo fica no `$HOME`: nada em `/etc`, nenhum pacote alterado.
 
 | Hardware / software | |
@@ -8,7 +9,7 @@ Tudo fica no `$HOME`: nada em `/etc`, nenhum pacote alterado.
 | Áudio | Intel Sunrise Point-LP HD Audio, codec Realtek ALC256 (`snd_hda_intel`) |
 | Pilha | PipeWire 1.6.11, WirePlumber 0.5.18, pipewire-pulse, kernel 6.18.44 |
 
-## Resultado
+## Microfone
 
 | Medida (ruído ambiente, sem voz) | Bruto | Filtrado |
 |---|---:|---:|
@@ -18,13 +19,11 @@ Tudo fica no `$HOME`: nada em `/etc`, nenhum pacote alterado.
 
 Detalhes e limites em [reports/validation_report.md](reports/validation_report.md).
 
-## O que foi encontrado
+### O que foi encontrado
 - **Microfone:** o ruído tem harmônicos de ~78 Hz (compatível com a ventoinha a ~4700 RPM), concentrados entre 250 e
   2000 Hz, dentro da faixa da voz. Um passa-alta sozinho não resolve. Os dois *Mic Boost* já estavam em 0 dB.
-- **Saída:** sem defeito mensurável no caminho digital. `power_save` já era 0 e o resampler já é
-  transparente, então **nada foi alterado**.
 
-## O que foi feito
+### O que foi feito
 Nova fonte **"Microfone interno (sem ruído)"** (`vaio_mic_clean`):
 média dos dois canais → passa-alta 80 Hz → RNNoise com supressão limitada a 24 dB.
 
@@ -33,14 +32,50 @@ média dos dois canais → passa-alta 80 Hz → RNNoise com supressão limitada 
   Se falhar, o áudio normal continua.
 - Atraso: 30 ms, mais o buffer do PipeWire. O microfone só abre quando algum programa grava.
 
+## Alto-falantes
+
+| Medida | Direta | Filtrada |
+|---|---:|---:|
+| Notas de 100–200 Hz (nível audível no microfone) | — | +19 a +30 dB |
+| Ressonância de 1 kHz | — | −6,5 dB |
+| Pico com música no máximo | −0,1 dBFS | −1,5 dBFS |
+| Amostras clipadas / xruns novos | — | 0 / 0 |
+
+Detalhes e limites em [reports/output_validation_report.md](reports/output_validation_report.md).
+
+Estes alto-falantes quase não emitem nada abaixo de 250 Hz, então reforçar 90–160 Hz não adiantaria. A cadeia é:
+1. preamp de −3 dB (headroom)
+2. harmônicas que fazem o ouvido perceber o grave, e corte abaixo de 150 Hz para poupar o alto-falante
+3. corpo: +8 dB em 450 Hz
+4. ressonância: −7 dB em 1 kHz
+5. clareza: +3 dB em 3,2 kHz e acima de 6 kHz
+6. limitador com teto de −1,5 dBFS
+
+O sink padrão e as teclas de volume continuam os mesmos: o WirePlumber insere o filtro antes da placa.
+Com **fone** no P2 o filtro sai sozinho e o som vai direto. HDMI e Bluetooth não passam por ele.
+
+```sh
+vaio-saida off      # saída direta, sem filtro (a escolha fica salva)
+vaio-saida on       # graves e clareza
+vaio-saida status
+```
+No mesmo volume o som pode parecer um pouco mais baixo (2 a 3 dB, estimado), porque 1 kHz é justo onde o alto-falante grita.
+
+Para ajustar, edite `configs/vaio-output.conf` e rode `scripts/apply.sh saida`. `Harmonics (dB)` controla os
+graves (−60 desliga; perto de 0 fica artificial) e o `Gain` de `body_l`/`body_r`, o corpo.
+
 ## Uso
 ```sh
-scripts/apply.sh           # instala e ativa
+scripts/apply.sh           # instala e ativa tudo (ou: apply.sh mic | apply.sh saida)
 scripts/revert.sh          # volta ao estado original
+scripts/revert.sh saida    # desfaz só a saída
+scripts/validate_output.py /tmp/saida   # valida a saída, sem som
+scripts/measure_speaker.py /tmp/saida   # mede o alto-falante (toca som)
+scripts/measure_bass.py /tmp/saida      # mede os graves (toca som)
 scripts/benchmark_mic.py   # compara bruto e filtrado (10 s de silêncio)
 scripts/validate.py /tmp/val /usr/share/sounds/alsa/Front_*.wav   # validação completa
 ```
-O filtro é a fonte padrão enquanto você não escolher outra. Para alternar, use o seletor de entrada do
+O filtro do microfone é a fonte padrão enquanto você não escolher outra. Para alternar, use o seletor de entrada do
 desktop ou `pactl set-default-source alsa_input.pci-0000_00_1f.3.analog-stereo` (bruto) / `vaio_mic_clean`.
 
 Mais ou menos supressão: mude `Max Attenuation (dB)` em `configs/50-vaio-mic-rnnoise.conf` (0 a 60) e

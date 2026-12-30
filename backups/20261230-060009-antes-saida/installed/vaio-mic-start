@@ -1,0 +1,22 @@
+#!/bin/sh
+# Inicia o filtro do microfone sob daemon(1), como o Slackware faz com o PipeWire.
+# Pode ser chamado varias vezes: so age se o filtro nao estiver ativo.
+D="daemon --pidfiles=$HOME/.run --name=vaio-mic"
+active() { pw-cli ls Node 2>/dev/null | grep -q '"vaio_mic_clean"'; }
+wait_active() { i=0; while [ $i -lt "$1" ]; do active && return 0; i=$((i + 1)); sleep 0.2; done; return 1; }
+
+i=0 # no login, o PipeWire pode ainda estar subindo
+until pw-cli info 0 >/dev/null 2>&1; do
+	i=$((i + 1)); [ $i -lt 150 ] || { echo "PipeWire nao respondeu" >&2; exit 1; }
+	sleep 0.2
+done
+active && exit 0
+if $D --running; then
+	wait_active 10 && exit 0
+	$D --stop; sleep 1 # sobrou de um PipeWire anterior
+fi
+mkdir -p "$HOME/.run"
+daemon -rB --pidfiles="$HOME/.run" --name=vaio-mic -- \
+	/usr/bin/env LADSPA_PATH="$HOME/.local/lib/ladspa" /usr/bin/pipewire -c filter-chain.conf \
+	</dev/null >/dev/null 2>&1 # sem isso daemon(1) nao vai para segundo plano se stdin for socket
+wait_active 25 || { echo "o filtro nao subiu" >&2; exit 1; }

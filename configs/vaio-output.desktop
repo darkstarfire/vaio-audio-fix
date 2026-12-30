@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=VAIO speaker enhancement
+Name[pt_BR]=Graves e clareza dos alto-falantes (VAIO)
+Exec=@HOME@/.local/bin/vaio-saida start
+Terminal=false
+NoDisplay=true
