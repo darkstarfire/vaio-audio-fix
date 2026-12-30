@@ -1,0 +1,35 @@
+vaio-audio-fix no Slackware
+===========================
+
+HARDWARE: somente Positivo VAIO VJFE41F11X (codec ALC256). O ajuste dos
+alto-falantes foi medido neste modelo e pioraria o som em outro. Em qualquer
+outro computador os filtros nao iniciam. VAIO_AUDIO_FORCE=1 ignora a trava,
+por sua conta.
+
+REQUISITOS (todos na instalacao completa do Slackware -current):
+pipewire, wireplumber, rnnoise, python3, daemon, pulseaudio (pelo pactl).
+O PipeWire precisa ser o servidor de audio. Com o PulseAudio no lugar dele,
+os filtros nao iniciam e nada muda.
+
+INSTALAR:  installpkg vaio-audio-fix-*.txz   (ou upgradepkg)
+Vale para todos os usuarios no proximo login. Para usar ja, rode como seu
+usuario, nao como root:
+    vaio-mic-start ; vaio-saida start
+
+LIGAR/DESLIGAR:
+  Alto-falantes:  vaio-saida on | off | status   (cada usuario tem o seu)
+  Um usuario nao quer o filtro do microfone: copie
+  /etc/xdg/autostart/vaio-mic.desktop para ~/.config/autostart/ e acrescente
+  a linha Hidden=true.
+
+AJUSTAR: nao edite /usr/share/pipewire, que e trocado a cada atualizacao.
+Copie vaio-mic.conf ou vaio-output.conf para /etc/pipewire/ (todos os
+usuarios) ou ~/.config/pipewire/ (so voce). O pacote nunca mexe nessas copias.
+
+REMOVER:  removepkg vaio-audio-fix
+Quem estiver com sessao aberta deve sair e entrar de novo: os filtros ja
+carregados continuam ate la. Sobram so o que voce mesmo criou: copias de
+configuracao e ~/.config/pipewire/vaio-output.off, gravado por "vaio-saida off".
+
+INSTALACAO POR USUARIO (scripts/apply.sh do repositorio): tem prioridade
+sobre o pacote. Para passar a usar o pacote, rode antes scripts/revert.sh.

@@ -2,7 +2,12 @@
 
 Áudio do Positivo VAIO VJFE41F11X em Slackware -current: microfone interno sem o ruído da ventoinha e
 alto-falantes com mais corpo nos graves e menos ressonância.
-Tudo fica no `$HOME`: nada em `/etc`, nenhum pacote alterado.
+
+**Somente para este modelo.** O ajuste dos alto-falantes foi medido nele e pioraria o som em outro. Em qualquer
+outro computador os filtros não iniciam. Requer PipeWire e WirePlumber.
+
+Duas formas de instalar: [só para você](#uso), no `$HOME` e sem root, ou [para todos os usuários](#pacote-slackware),
+com um pacote. Nenhuma altera arquivos de outros pacotes.
 
 | Hardware / software | |
 |---|---|
@@ -80,6 +85,25 @@ desktop ou `pactl set-default-source alsa_input.pci-0000_00_1f.3.analog-stereo` 
 
 Mais ou menos supressão: mude `Max Attenuation (dB)` em `configs/50-vaio-mic-rnnoise.conf` (0 a 60) e
 rode `apply.sh`. Valores altos deixam o silêncio mais limpo e a voz um pouco menos natural.
+
+## Pacote Slackware
+Viável no Slackware64 -current, para qualquer usuário e ambiente que siga o autostart XDG. Testado em
+simulação, **ainda não instalado de verdade**: veja o [relatório](reports/packaging_and_system_report.md).
+
+```sh
+# gerar (sem root; com root, basta rodar o SlackBuild)
+OUTPUT=$PWD/dist TMP=$(mktemp -d) unshare -r packaging/slackware/vaio-audio-fix.SlackBuild
+packaging/slackware/test-package.sh dist/vaio-audio-fix-*.txz   # testa sem tocar no sistema
+
+# como root
+installpkg dist/vaio-audio-fix-1.0.0-x86_64-1_dsf.txz     # ou upgradepkg
+removepkg vaio-audio-fix
+```
+- Vale no próximo login. Para ativar já, como seu usuário: `vaio-mic-start; vaio-saida start`.
+- A instalação por usuário tem prioridade sobre o pacote. Para trocar, rode antes `scripts/revert.sh`.
+- Para ajustar, copie `/usr/share/pipewire/vaio-output.conf` ou `vaio-mic.conf` para `/etc/pipewire/` (todos) ou
+  `~/.config/pipewire/` (só você). O pacote nunca toca nessas cópias.
+- Depois do `removepkg`, saia e entre na sessão: os filtros já carregados continuam até lá.
 
 ## Limites
 - Quando o ruído muda (ventoinha acelerando, por exemplo), o filtro pode levar alguns segundos para se adaptar.

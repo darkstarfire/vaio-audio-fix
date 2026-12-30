@@ -1,0 +1,38 @@
+== estatico
+ok     dono root:root em tudo
+ok     sem setuid nem escrita por outros
+ok     sem caminhos pessoais
+ok     nao colide com arquivos de outros pacotes
+ok     sintaxe sh
+ok     sintaxe python
+ok     SPA-JSON vaio-mic.conf
+ok     SPA-JSON vaio-output.conf
+ok     desktop-file-validate
+ok     slack-desc: 11 linhas, ate 70 colunas
+ok     bibliotecas resolvidas
+ok     mesmos nomes de autostart da instalacao por usuario
+== instalacao (overlay)
+vaio-audio-fix-1.0.0-x86_64-1_dsf: audio filters for the Positivo VAIO V [  90K]
+ok     installpkg: arquivos no lugar
+ok     filtro do microfone sobe com PipeWire atrasado, 1 so vez
+ok     filtro da saida sobe com PipeWire atrasado, 1 so vez
+ok     microfone filtrado e a fonte padrao de um usuario novo
+ok     sink padrao continua sendo a placa
+ok     comando vem do pacote
+ok     'off' grava so no HOME do usuario
+ok     copia em ~/.config tem prioridade
+ok     xruns
+ok     servidor de teste e PulseAudio
+ok     com PulseAudio, saida desiste sem erro
+ok     nenhum processo em segundo plano
+ok     outro hardware: os dois saem sem erro
+ok     outro hardware: nada iniciado
+ok     upgradepkg --reinstall
+ok     removepkg: nenhum arquivo restante
+ok     diretorios vazios removidos
+ok     arquivo do administrador preservado
+ok     outros pacotes intactos (pipewire.conf, autostart)
+Sobras no sistema (fora do historico do pkgtools e do teste):
+  nenhuma
+Falhas: 0
+TUDO OK
