@@ -1,0 +1,453 @@
+#!/usr/bin/python3
+"""Painel e icone na bandeja para os filtros de audio do VAIO.
+  vaio-painel              abre a janela (se ja estiver rodando, traz a que existe)
+  vaio-painel --bandeja    so o icone na bandeja (usado no login)
+  vaio-painel --estado     mostra o estado da instancia em execucao (JSON)
+  vaio-painel --sair       encerra a instancia em execucao
+Toda a logica de audio esta no vaio-saida; fechar o painel nao desliga os filtros."""
+import array, fcntl, importlib.machinery, importlib.util, json, os, queue, signal, socket, subprocess, sys, threading, time
+sys.dont_write_bytecode = True
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+RUN = os.environ.get('XDG_RUNTIME_DIR') or f'/tmp/vaio-painel-{os.getuid()}'
+SOCK, LOCK = f'{RUN}/vaio-painel.sock', f'{RUN}/vaio-painel.lock'
+
+def backend():
+    for d in (HERE, os.path.join(HERE, '..', 'scripts')):
+        p = os.path.join(d, 'vaio-saida')
+        if os.path.exists(p):
+            s = importlib.util.spec_from_loader('vaio_saida', importlib.machinery.SourceFileLoader('vaio_saida', p))
+            m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+    sys.exit('vaio-painel: vaio-saida nao encontrado ao lado deste programa')
+
+def ask(cmd, wait=4.0):
+    """fala com a instancia em execucao; None se nao ha"""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            with socket.socket(socket.AF_UNIX) as c:
+                c.settimeout(5); c.connect(SOCK); c.sendall(cmd.encode() + b'\n'); r = b''
+                while d := c.recv(4096): r += d
+                return r.decode()
+        except OSError:
+            if time.monotonic() > end: return None
+            time.sleep(.1)
+
+def single():
+    """trava de instancia unica: o sistema a solta mesmo se o programa for morto"""
+    os.makedirs(RUN, mode=0o700, exist_ok=True); f = open(LOCK, 'a')
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB); return f
+    except OSError: return None
+
+ARGS = sys.argv[1:]
+if __name__ == '__main__':
+    if ARGS not in ([], ['--bandeja'], ['--estado'], ['--sair']): sys.exit(__doc__)
+    if ARGS in (['--estado'], ['--sair']):
+        r = ask(ARGS[0][2:], 0)
+        if r is None: print('vaio-painel: nao esta em execucao'); sys.exit(1 if ARGS == ['--estado'] else 0)
+        for _ in range(50 if ARGS == ['--sair'] else 0):  # so volta depois de encerrado: quem reabre em seguida acha a trava livre
+            if f := single(): f.close(); break
+            time.sleep(.1)
+        print(r); sys.exit(0)
+    V = backend()
+    if not V.supported():
+        print(f'vaio-painel: feito para o Positivo VAIO {V.PRODUCT}; nada a fazer neste computador'); sys.exit(0)
+    if not any(os.environ.get(k) for k in ('DISPLAY', 'WAYLAND_DISPLAY', 'QT_QPA_PLATFORM')):
+        print('vaio-painel: sem sessao grafica; use o vaio-saida no terminal'); sys.exit(0)
+    KEEP = single(); end = time.monotonic() + 8
+    while not KEEP:  # ha outra: subindo, em uso ou encerrando
+        if r := ask('estado' if ARGS else 'abrir', 0): print('vaio-painel: ja esta em execucao' if ARGS else r); sys.exit(0)
+        if time.monotonic() > end: sys.exit('vaio-painel: a instancia em execucao nao respondeu')
+        time.sleep(.1); KEEP = single()
+    try: import PyQt6.QtWidgets, PyQt6.QtDBus  # noqa: F401
+    except ImportError as e: print(f'vaio-painel: precisa do PyQt6 ({e}). O vaio-saida funciona sem ele.'); sys.exit(0 if ARGS else 1)
+else: V = backend()
+
+from PyQt6.QtCore import QEvent, QFileSystemWatcher, QObject, QPointF, QProcess, QRectF, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
+from PyQt6.QtDBus import QDBusConnection
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PyQt6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu,
+                             QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSystemTrayIcon, QVBoxLayout, QWidget)
+
+LIGHT = dict(bg='#f4f5f7', card='#ffffff', line='#dfe2e8', text='#1d2129', dim='#5d6573', accent='#0f766e', soft='#e0f2ef', on='#ffffff', track='#ccd1da', warn='#b45309')
+DARK = dict(bg='#16181d', card='#20232a', line='#30343e', text='#eceef2', dim='#a0a7b4', accent='#2dd4bf', soft='#173b38', on='#0b1f1d', track='#454b58', warn='#fbbf24')
+
+def theme():
+    a = QApplication.instance(); s = a.styleHints().colorScheme()
+    dark = s == Qt.ColorScheme.Dark or (s == Qt.ColorScheme.Unknown and a.palette().color(QPalette.ColorRole.Window).lightness() < 128)
+    return DARK if dark else LIGHT
+
+def glyph(p, r, color):
+    """tres faders de equalizador"""
+    p.setRenderHint(QPainter.RenderHint.Antialiasing); s = r.width()
+    for x, y in ((.27, .62), (.5, .34), (.73, .52)):
+        p.setPen(QPen(QColor(color), s * .075, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(r.x() + s * x, r.y() + s * .22), QPointF(r.x() + s * x, r.y() + s * .78))
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(color)); p.drawEllipse(QPointF(r.x() + s * x, r.y() + s * y), s * .105, s * .105)
+
+def icon(on=True):
+    """placa colorida: aparece em barra clara ou escura. Cinza = processamento desligado."""
+    i = QIcon()
+    for s in (16, 22, 24, 32, 48, 64, 128):
+        m = QPixmap(s, s); m.fill(Qt.GlobalColor.transparent); p = QPainter(m); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#0f766e' if on else '#6b7280')); p.drawRoundedRect(QRectF(0, 0, s, s), s * .24, s * .24)
+        glyph(p, QRectF(0, 0, s, s), '#ffffff' if on else '#d1d5db'); p.end(); i.addPixmap(m)
+    return i
+
+class Audio(QObject):
+    """Fala com o PipeWire numa thread, para a janela nunca travar. Pedidos repetidos (arrastar um
+    controle) sao fundidos: so o ultimo de cada tipo vale."""
+    changed = pyqtSignal(dict, dict); failed = pyqtSignal(str)
+    def __init__(self):
+        super().__init__(); self.jobs = {}; self.cv = threading.Condition(); self.stop = False; self.busy = False
+        self.t = threading.Thread(target=self.loop, daemon=True); self.t.start()
+    def do(self, key, fn=None):
+        with self.cv: self.jobs.pop(key, None); self.jobs[key] = fn; self.cv.notify()
+    def pending(self):
+        with self.cv: return self.busy or any(self.jobs.values())
+    def edit(self, key, o, c, rest=(), name=''):
+        def f():
+            with V.edit() as s: V.change(s, o, c, rest, name)
+            V.sync()
+        self.do(key, f)
+    def loop(self):
+        while True:
+            with self.cv:
+                self.busy = False
+                while not self.jobs and not self.stop: self.cv.wait()
+                if self.stop: return
+                k = next(iter(self.jobs)); fn = self.jobs.pop(k); self.busy = True
+            try:
+                if fn: fn()
+                r = V.status(), V.load()
+                with self.cv: old = any(self.jobs.values())
+                if not old: self.changed.emit(*r)  # com outra mudanca a caminho, esta leitura ja nasceu velha
+            except ValueError as e: self.failed.emit(str(e))
+            except Exception as e: self.failed.emit(f'{type(e).__name__}: {e}')
+    def quit(self):
+        with self.cv: self.stop = True; self.cv.notify()
+        self.t.join(3)
+
+class Switch(QAbstractButton):
+    def __init__(self, name):
+        super().__init__(); self.setCheckable(True); self.setAccessibleName(name); self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    def sizeHint(self): return QSize(48, 28)
+    def paintEvent(self, e):
+        c = theme(); p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); on = self.isChecked()
+        if not self.isEnabled(): p.setOpacity(.4)
+        r = QRectF(3, 3, self.width() - 6, self.height() - 6); p.setPen(QPen(QColor(c['text']), 1.5) if self.hasFocus() else Qt.PenStyle.NoPen)
+        p.setBrush(QColor(c['accent'] if on else c['track'])); p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        d = r.height() - 6; p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(c['on'] if on else c['card']))
+        p.drawEllipse(QRectF(r.right() - d - 3 if on else r.x() + 3, r.y() + 3, d, d))
+
+class Tile(QPushButton):
+    """predefinicao: nome e descricao"""
+    def __init__(self, key, name, desc):
+        super().__init__(); self.key, self.name, self.desc = key, name, desc; self.setCheckable(True); self.setObjectName('tile')
+        self.setAccessibleName(name); self.setAccessibleDescription(desc); self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumSize(150, 58); self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed); self.setToolTip(f'{name}: {desc}')
+    def paintEvent(self, e):
+        super().paintEvent(e); c = theme(); p = QPainter(self); w = self.width() - 24; f = self.font(); f.setWeight(QFont.Weight.DemiBold); p.setFont(f)
+        if not self.isEnabled(): p.setOpacity(.5)
+        p.setPen(QColor(c['accent'] if self.isChecked() else c['text']))
+        p.drawText(QRectF(12, 9, w, 20), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(self.name, Qt.TextElideMode.ElideRight, w))
+        f.setWeight(QFont.Weight.Normal); f.setPointSizeF(f.pointSizeF() * .88); p.setFont(f); p.setPen(QColor(c['dim']))
+        p.drawText(QRectF(12, 30, w, 18), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(self.desc, Qt.TextElideMode.ElideRight, w))
+
+class Slider(QSlider):
+    """desenhado aqui para ficar igual em qualquer tema; duplo clique volta ao zero"""
+    def __init__(self, o, name): super().__init__(o); self.setAccessibleName(name); self.setCursor(Qt.CursorShape.PointingHandCursor); self.warn = None
+    def upright(self): return self.orientation() == Qt.Orientation.Vertical
+    def pos_of(self, v):
+        n = (self.height() if self.upright() else self.width()) - 24; f = (v - self.minimum()) / max(1, self.maximum() - self.minimum())
+        return 12 + n * (1 - f if self.upright() else f)
+    def at(self, e):
+        q = e.position(); n = (self.height() if self.upright() else self.width()) - 24
+        f = 1 - (q.y() - 12) / n if self.upright() else (q.x() - 12) / n
+        self.setValue(round(self.minimum() + min(1, max(0, f)) * (self.maximum() - self.minimum())))
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton: self.setSliderDown(True); self.at(e)
+    def mouseMoveEvent(self, e):
+        if self.isSliderDown(): self.at(e)
+    def mouseReleaseEvent(self, e): self.setSliderDown(False)
+    def mouseDoubleClickEvent(self, e): self.setValue(0)
+    def wheelEvent(self, e): e.ignore()  # rolar a janela nao pode mexer no som
+    def paintEvent(self, e):
+        c = theme(); p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); up = self.upright()
+        if not self.isEnabled(): p.setOpacity(.4)
+        m = (self.width() if up else self.height()) / 2; a, z = 12, (self.height() if up else self.width()) - 12
+        v, o = self.pos_of(self.sliderPosition()), self.pos_of(0); line = lambda s, t: p.drawLine(QPointF(m, s) if up else QPointF(s, m), QPointF(m, t) if up else QPointF(t, m))
+        cap = Qt.PenCapStyle.RoundCap; hot = c['warn'] if self.warn is not None and self.sliderPosition() > self.warn else c['accent']
+        p.setPen(QPen(QColor(c['track']), 4, Qt.PenStyle.SolidLine, cap)); line(a, z)
+        if up: p.setPen(QPen(QColor(c['dim']), 1.5)); p.drawLine(QPointF(m - 9, o), QPointF(m + 9, o))
+        if abs(v - o) > .5: p.setPen(QPen(QColor(hot), 4, Qt.PenStyle.SolidLine, cap)); line(o, v)
+        p.setPen(QPen(QColor(c['text'] if self.hasFocus() else c['card']), 2)); p.setBrush(QColor(hot)); p.drawEllipse(QPointF(m, v) if up else QPointF(v, m), 8, 8)
+
+class Meter(QWidget):
+    """nivel depois do limitador, no que vai para a placa. So captura com a janela visivel."""
+    LO = -60.0; CEIL = -1.5
+    def __init__(self):
+        super().__init__(); self.setFixedHeight(22); self.lv = [self.LO] * 2; self.top = self.LO; self.buf = b''; self.proc = None
+        self.setAccessibleName('Nível de saída'); self.fall = QTimer(self, interval=50, timeout=self.decay)
+    def start(self):
+        if self.proc: return
+        self.buf = b''; self.proc = QProcess(self); self.proc.readyReadStandardOutput.connect(self.read)
+        # passivo: o medidor nao mantem a placa ligada quando nada toca
+        self.proc.finished.connect(self.ended)
+        self.proc.start('pw-record', ['--raw', '-P', '{ node.name = vaio_medidor node.autoconnect = false node.passive = true media.name = "Medidor do painel" }', '--rate', '48000', '--channels', '2', '--format', 'f32', '--latency', '50ms', '-']); self.fall.start()
+        # ligacao feita aqui: o WirePlumber desviaria a captura para antes do filtro
+        QProcess.startDetached('sh', ['-c', 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do sleep .1; pw-link -P "$1:monitor_FL" vaio_medidor:input_FL && pw-link -P "$1:monitor_FR" vaio_medidor:input_FR && exit; done 2>/dev/null', 'sh', V.SINK])
+    def stop(self):
+        self.fall.stop(); p, self.proc = self.proc, None
+        if p:
+            p.readyReadStandardOutput.disconnect(); p.finished.disconnect(); p.terminate()
+            if not p.waitForFinished(1000): p.kill(); p.waitForFinished(1000)
+            p.deleteLater()
+        self.lv = [self.LO] * 2; self.top = self.LO; self.update()
+    def ended(self, *_): p, self.proc = self.proc, None; p.deleteLater()  # o PipeWire caiu; a proxima leitura de estado recomeca
+    def read(self):
+        import math
+        self.buf += bytes(self.proc.readAllStandardOutput()); n = len(self.buf) // 8 * 8; a = array.array('f', self.buf[:n]); self.buf = self.buf[n:]
+        for c in (0, 1):
+            x = a[c::2]
+            if x: v = max(max(x), -min(x)); d = 20 * math.log10(v) if v > 1e-3 else self.LO; self.lv[c] = max(self.lv[c], d); self.top = max(self.top, d)
+        self.update()
+    def decay(self):
+        o = (list(self.lv), self.top); self.lv = [max(self.LO, v - 1.5) for v in self.lv]; self.top = max(self.LO, self.top - .5)
+        if o != (self.lv, self.top): self.update()
+    def limited(self): return self.top > self.CEIL - .15
+    def paintEvent(self, e):
+        c = theme(); p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing); p.setPen(Qt.PenStyle.NoPen); w = self.width()
+        for i, v in enumerate(self.lv):
+            y = 3 + i * 10; p.setBrush(QColor(c['track'])); p.drawRoundedRect(QRectF(0, y, w, 6), 3, 3); f = (v - self.LO) / -self.LO
+            if f > .005: p.setBrush(QColor(c['warn'] if v > -6 else c['accent'])); p.drawRoundedRect(QRectF(0, y, max(6, w * min(1, f)), 6), 3, 3)
+
+def card(title=None, extra=None):
+    f = QFrame(); f.setObjectName('card'); v = QVBoxLayout(f); v.setContentsMargins(16, 14, 16, 14); v.setSpacing(10)
+    if title:
+        h = QHBoxLayout(); t = QLabel(title); t.setObjectName('title'); h.addWidget(t); h.addStretch()
+        for x in extra or (): h.addWidget(x)
+        v.addLayout(h)
+    return f, v
+
+class Window(QWidget):
+    def __init__(self, app):
+        super().__init__(); self.app = app; self.audio = app.audio; self.st = None; self.o = 'alto-falante'; self.lock = False; self.tiles = {}
+        self.setWindowTitle('Áudio do VAIO'); self.setWindowIcon(app.icon_on); self.setObjectName('win')
+        root = QVBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); area = QScrollArea(); area.setWidgetResizable(True); area.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget(); body.setObjectName('win'); area.setWidget(body); root.addWidget(area); v = QVBoxLayout(body); v.setContentsMargins(18, 16, 18, 18); v.setSpacing(12)
+
+        h = QHBoxLayout(); t = QVBoxLayout(); t.setSpacing(1); self.head = QLabel('Áudio do VAIO'); self.head.setObjectName('head'); self.sub = QLabel('Lendo o estado…'); self.sub.setObjectName('dim')
+        t.addWidget(self.head); t.addWidget(self.sub); h.addLayout(t, 1); v.addLayout(h)
+
+        f, c = card(); v.addWidget(f); self.sw_out, self.lb_out = self.toggle(c, 'Processamento da saída'); self.sw_mic, self.lb_mic = self.toggle(c, 'Redução de ruído do microfone')
+        self.sw_out.clicked.connect(lambda on: self.audio.do('saida', lambda: V.output(on))); self.sw_mic.clicked.connect(lambda on: self.audio.do('mic', lambda: V.mic(on)))
+
+        self.b_del = self.small('Apagar', 'Apaga o seu ajuste escolhido', self.delete); f, c = card('Predefinições', [self.b_del]); v.addWidget(f)
+        self.grid = QGridLayout(); self.grid.setSpacing(8); c.addLayout(self.grid); self.group = QButtonGroup(self); self.group.setExclusive(True)
+
+        self.lb_amp = QLabel('0 dB'); self.lb_amp.setObjectName('num'); f, c = card('Amplificador', [self.lb_amp]); v.addWidget(f)
+        self.amp = Slider(Qt.Orientation.Horizontal, 'Amplificador'); self.amp.setRange(0, 24); self.amp.setPageStep(2); self.amp.setMinimumHeight(28); self.amp.warn = 12; c.addWidget(self.amp)
+        self.amp.valueChanged.connect(self.amp_moved); self.tip = QLabel(); self.tip.setObjectName('dim'); self.tip.setWordWrap(True); c.addWidget(self.tip)
+        self.meter = Meter(); c.addWidget(self.meter); self.lim = QLabel(); self.lim.setObjectName('dim'); c.addWidget(self.lim); self.meter.fall.timeout.connect(self.show_limit)
+
+        self.b_flat = self.small('Zerar', 'Deixa todas as bandas em 0 dB', lambda: self.set_eq([0] * 8)); self.b_save = self.small('Salvar como…', 'Guarda este ajuste com um nome', self.save)
+        f, c = card('Equalizador', [self.b_flat, self.b_save]); v.addWidget(f); h = QHBoxLayout(); h.setSpacing(2); c.addLayout(h); self.eq = []; self.eqv = []
+        for n, *_ in V.BANDS:
+            q = QVBoxLayout(); q.setSpacing(4); s = Slider(Qt.Orientation.Vertical, f'Equalizador {n}'); s.setRange(-24, 24); s.setPageStep(2); s.setMinimumSize(34, 150)
+            a = QLabel('0'); a.setObjectName('num'); b = QLabel(n.replace(' Hz', '').replace(' kHz', 'k')); b.setObjectName('dim'); s.setToolTip(f'{n}. Duplo clique volta a 0 dB.')
+            for x in (a, b): x.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            q.addWidget(a); q.addWidget(s, 1, Qt.AlignmentFlag.AlignHCenter); q.addWidget(b); h.addLayout(q, 1); s.valueChanged.connect(self.eq_moved); self.eq.append(s); self.eqv.append(a)
+
+        h = QHBoxLayout(); self.msg = QLabel(); self.msg.setObjectName('warn'); self.msg.setWordWrap(True); h.addWidget(self.msg, 1); b = QPushButton('Voltar ao padrão'); b.setObjectName('plain')
+        b.setToolTip('Predefinição de fábrica e amplificador em 0 dB, para a saída em uso'); b.clicked.connect(lambda: self.audio.edit('tudo', self.o, 'resetar')); h.addWidget(b); v.addLayout(h); v.addStretch()
+        self.b_reset = b; self.send_eq = QTimer(self, singleShot=True, interval=40, timeout=self.push_eq); self.send_amp = QTimer(self, singleShot=True, interval=40, timeout=self.push_amp)
+        self.style_up(); self.resize(560, min(900, self.screen().availableGeometry().height() - 60)); self.setMinimumSize(420, 420)
+
+    def small(self, t, tip, fn): b = QPushButton(t); b.setObjectName('plain'); b.setToolTip(tip); b.setCursor(Qt.CursorShape.PointingHandCursor); b.clicked.connect(lambda: fn()); return b
+    def toggle(self, box, name):
+        h = QHBoxLayout(); q = QVBoxLayout(); q.setSpacing(1); a = QLabel(name); a.setObjectName('title'); b = QLabel(''); b.setObjectName('dim'); q.addWidget(a); q.addWidget(b)
+        s = Switch(name); h.addLayout(q, 1); h.addWidget(s); box.addLayout(h); return s, b
+    def style_up(self):
+        c = theme(); self.setStyleSheet(f'''
+            #win {{ background: {c['bg']}; }} QScrollArea {{ background: {c['bg']}; }} QLabel {{ color: {c['text']}; background: transparent; }}
+            #card {{ background: {c['card']}; border: 1px solid {c['line']}; border-radius: 12px; }}
+            #head {{ font-size: 15pt; font-weight: 700; }} #title {{ font-weight: 600; }} #dim {{ color: {c['dim']}; }} #num {{ font-weight: 600; }} #warn {{ color: {c['warn']}; }}
+            #tile {{ background: {c['bg']}; border: 1px solid {c['line']}; border-radius: 9px; }} #tile:hover, #tile:focus {{ border-color: {c['accent']}; }}
+            #tile:checked {{ background: {c['soft']}; border: 2px solid {c['accent']}; }}
+            #plain {{ color: {c['text']}; background: transparent; border: 1px solid {c['line']}; border-radius: 7px; padding: 5px 11px; }}
+            QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }} QScrollBar::handle:vertical {{ background: {c['track']}; border-radius: 3px; min-height: 30px; }}
+            QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
+            #plain:hover, #plain:focus {{ border-color: {c['accent']}; }} #plain:disabled {{ color: {c['track']}; }}''')
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.ApplicationPaletteChange and hasattr(self, 'tip'): self.style_up()
+
+    # ---- do usuario para o audio ----
+    def eq_moved(self):
+        self.labels()
+        if not self.lock: self.send_eq.start() if not self.send_eq.isActive() else None
+    def push_eq(self): self.audio.edit('eq', self.o, 'eq', [s.value() / 2 for s in self.eq])
+    def set_eq(self, v):
+        self.lock = True
+        for s, x in zip(self.eq, v): s.setValue(round(x * 2))
+        self.lock = False; self.labels(); self.push_eq()
+    def amp_moved(self):
+        self.labels()
+        if not self.lock: self.send_amp.start() if not self.send_amp.isActive() else None
+    def push_amp(self): self.audio.edit('amp', self.o, 'amp', [self.amp.value() / 2])
+    def save(self, name=None):
+        if name is None:
+            name, ok = QInputDialog.getText(self, 'Salvar ajuste', 'Nome do ajuste:')
+            if not ok: return
+        self.audio.edit('salvar', self.o, 'salvar', name=name.strip())
+    def delete(self):
+        p = self.st['preset'] if self.st else ''
+        if p.startswith('meu:') and QMessageBox.question(self, 'Apagar ajuste', f'Apagar "{p[4:]}"?') == QMessageBox.StandardButton.Yes: self.audio.edit('apagar', self.o, 'apagar', name=p[4:])
+
+    # ---- do audio para a tela ----
+    def labels(self):
+        for s, l in zip(self.eq, self.eqv): l.setText(f'{s.value() / 2:+g}'.replace('.', ',').replace('-', '−') if s.value() else '0')
+        a = self.amp.value() / 2; self.lb_amp.setText(f'+{a:g} dB'.replace('.', ',') if a else '0 dB')
+        self.tip.setText('Acima de +6 dB o limitador trabalha mais: o som fica mais alto, porém mais comprimido.' if a > 6 else 'Aumenta o volume além do normal. O limitador segura os picos.')
+    def show_limit(self): self.lim.setText('Limitador segurando os picos' if self.meter.limited() else 'Nível de saída')
+    def refresh(self, st, s):
+        self.st, o = st, st['saida']; same = o == self.o; self.o = o; on = st['ligado']; ch = V.choices(s, o); ok = st['carregado'] and st['eq_disponivel']
+        if [*self.tiles] != [*ch] or any((t.name, t.desc) != ch[k] for k, t in self.tiles.items()):
+            for t in self.tiles.values(): self.group.removeButton(t); self.grid.removeWidget(t); t.deleteLater()
+            self.tiles = {}
+            for k, (n, d) in ch.items():
+                t = Tile(k, n, d); t.clicked.connect(lambda _, k=k: self.audio.edit('preset', self.o, 'preset', name=k)); self.group.addButton(t); self.tiles[k] = t
+            self.place()
+        where = V.OUTS[o]['nome']; self.sub.setText('Filtro de saída não carregado' if not st['carregado'] else f"{where} · {st['preset_nome']}")
+        self.lock = True
+        self.tiles[st['preset']].setChecked(True); self.b_del.setVisible(st['preset'].startswith('meu:'))
+        self.sw_out.setChecked(st['carregado'] and not st['desligado_por_voce']); self.sw_out.setEnabled(st['carregado']); self.sw_mic.setChecked(st['mic_ligado']); self.sw_mic.setEnabled(st['mic_carregado'])
+        self.lb_out.setText('Filtro não carregado' if not st['carregado'] else 'Desligado: som direto da placa' if st['desligado_por_voce'] else 'Direto: sem processamento nesta saída' if not on else 'Ligado, com proteção contra distorção')
+        self.lb_mic.setText('Filtro não carregado' if not st['mic_carregado'] else 'Ligada' if st['mic_ligado'] else 'Desligada: a ventoinha aparece na gravação')
+        # enquanto a mao esta no controle, ou ha mudanca a caminho, a tela manda
+        if not same or not (self.send_eq.isActive() or self.audio.pending() or any(x.isSliderDown() for x in self.eq)):
+            for x, g in zip(self.eq, st['bandas']): x.setValue(round(g * 2))
+        self.amp.setMaximum(round(st['amp_max'] * 2))
+        if not same or not (self.send_amp.isActive() or self.audio.pending() or self.amp.isSliderDown()): self.amp.setValue(round(st['amp'] * 2))
+        self.lock = False; self.labels(); live = ok and not st['desligado_por_voce']
+        for w in (*self.eq, self.amp, *self.tiles.values(), self.b_flat, self.b_save, self.b_reset): w.setEnabled(live)
+        self.msg.setText('' if ok else 'O filtro de saída não está rodando. Use "Reiniciar filtros" no ícone da bandeja.' if not st['carregado'] else 'Sua cópia de vaio-output.conf é antiga e não tem equalizador.')
+        if self.isVisible() and st['carregado']: self.meter.start()
+    def place(self):
+        n = max(2, min(4, (self.width() - 60) // 165))
+        for i, t in enumerate(self.tiles.values()): self.grid.addWidget(t, i // n, i % n)
+        self.cols = n
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.tiles and max(2, min(4, (self.width() - 60) // 165)) != self.cols: self.place()
+    def showEvent(self, e):
+        super().showEvent(e); self.audio.do('ler')
+    def hideEvent(self, e): super().hideEvent(e); self.meter.stop()
+    def closeEvent(self, e):
+        e.accept()
+        if not self.app.tray: self.app.quit()
+
+class App(QApplication):
+    def __init__(self):
+        super().__init__(sys.argv[:1]); self.setApplicationName('vaio-painel'); self.setApplicationDisplayName('Áudio do VAIO'); self.setDesktopFileName('vaio-painel')
+        self.setQuitOnLastWindowClosed(False); self.icon_on, self.icon_off = icon(True), icon(False); self.setWindowIcon(self.icon_on)
+        self.win = None; self.tray = None; self.st = None; self.saved = None; self.error = ''; self.menu = None; self.tries = 0; self.gone = False
+        self.audio = Audio(); self.audio.changed.connect(self.changed); self.audio.failed.connect(self.failed)
+        self.later = QTimer(self, singleShot=True, interval=250, timeout=lambda: self.audio.do('ler'))
+        self.files = QFileSystemWatcher(self); self.files.directoryChanged.connect(lambda _: self.later.start())
+        for d in (os.path.dirname(V.STATE), os.path.dirname(V.FLAG)): os.makedirs(d, exist_ok=True); self.files.addPath(d)
+        if os.path.exists(SOCK): os.remove(SOCK)  # sobra de um painel morto: a trava garante que nao ha outro
+        self.srv = socket.socket(socket.AF_UNIX); self.srv.bind(SOCK); os.chmod(SOCK, 0o600); self.srv.listen(16); self.srv.setblocking(False)
+        self.srvn = QSocketNotifier(self.srv.fileno(), QSocketNotifier.Type.Read, self); self.srvn.activated.connect(lambda *_: self.client())
+        a, b = socket.socketpair(); a.setblocking(False); b.setblocking(False); self.wake = (a, b); signal.set_wakeup_fd(a.fileno()); self.sig = QSocketNotifier(b.fileno(), QSocketNotifier.Type.Read, self); self.sig.activated.connect(self.quit)
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, lambda *_: None)
+        self.sub = None; self.listen(); self.audio.do('ler'); self.wait_tray()
+
+    # avisos do PipeWire (fone plugado, filtro que caiu), em vez de ficar perguntando
+    def listen(self):
+        if self.gone: return
+        self.sub = QProcess(self); e = self.sub.processEnvironment(); e = type(e).systemEnvironment(); e.insert('LC_ALL', 'C'); self.sub.setProcessEnvironment(e)
+        self.sub.readyReadStandardOutput.connect(lambda: self.later.start() if any(k in bytes(self.sub.readAllStandardOutput()) for k in (b' on sink ', b' on card ', b"'new' on source ", b"'remove' on source ")) else None)
+        self.sub.finished.connect(lambda *_: (self.later.start(), QTimer.singleShot(3000, self.listen))); self.sub.start('pactl', ['subscribe'])
+
+    # ---- bandeja ----
+    def wait_tray(self):
+        """No login a barra pode subir depois; e o Qt decide uma so vez como mostrar o icone."""
+        bus = QDBusConnection.sessionBus(); there = bus.isConnected() and bus.interface().isServiceRegistered('org.kde.StatusNotifierWatcher').value()
+        self.tries += 1
+        if not there and self.tries < 60: QTimer.singleShot(500, self.wait_tray); return
+        if not there and not QSystemTrayIcon.isSystemTrayAvailable():
+            if not self.win or not self.win.isVisible():
+                print('vaio-painel: esta sessao nao tem bandeja; use o vaio-painel para abrir a janela'); self.quit()
+            return
+        self.build_menu(); self.tray = QSystemTrayIcon(self.icon_on, self); self.tray.setContextMenu(self.menu); self.tray.activated.connect(self.clicked)
+        if self.st: self.changed(self.st, self.saved)
+        self.tray.show()
+    def clicked(self, r):
+        if r in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick): self.open()
+    def build_menu(self):
+        m = self.menu = QMenu(); self.m_head = m.addAction('Áudio do VAIO'); self.m_head.setEnabled(False); m.addSeparator()
+        self.m_out = m.addAction('Processamento da saída'); self.m_mic = m.addAction('Redução de ruído do microfone')
+        for a, k, f in ((self.m_out, 'saida', V.output), (self.m_mic, 'mic', V.mic)): a.setCheckable(True); a.triggered.connect(lambda on, k=k, f=f: self.audio.do(k, lambda: f(on)))
+        m.addSeparator(); self.m_pre = m.addMenu('Predefinições'); self.m_amp = m.addMenu('Amplificador'); self.g_pre = QActionGroup(m); self.g_amp = QActionGroup(m); self.keys = {}; self.amps = {}
+        m.addSeparator(); m.addAction('Abrir painel…', self.open); m.addAction('Reiniciar filtros', self.restart); m.addSeparator(); m.addAction('Sair', self.quit)
+    def restart(self): self.audio.do('tudo', lambda: subprocess.run([sys.executable, V.__file__, 'reiniciar'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL))
+    def fill(self, menu, group, old, items, fn):
+        """refaz a lista so quando ela muda; senao, so a marca"""
+        if [(k, a.text()) for k, a in old.items()] != items:
+            for a in old.values(): group.removeAction(a)
+            menu.clear(); old.clear()
+            for k, n in items:
+                a = QAction(n, menu); a.setCheckable(True); a.triggered.connect(lambda _, k=k: fn(k)); group.addAction(a); menu.addAction(a); old[k] = a
+
+    # ---- estado ----
+    def changed(self, st, s):
+        self.st, self.saved, self.error = st, s, ''; o = st['saida']
+        if self.win: self.win.refresh(st, s)
+        if not self.menu: return
+        on = st['ligado']; self.m_head.setText(f"{V.OUTS[o]['nome']}: {st['preset_nome'] if not st['desligado_por_voce'] else 'desligado'}" if st['carregado'] else 'Filtro de saída não carregado')
+        self.m_out.setChecked(st['carregado'] and not st['desligado_por_voce']); self.m_out.setEnabled(st['carregado']); self.m_mic.setChecked(st['mic_ligado']); self.m_mic.setEnabled(st['mic_carregado'])
+        self.fill(self.m_pre, self.g_pre, self.keys, [(k, v[0].replace('&', '&&')) for k, v in V.choices(s, o).items()], lambda k: self.audio.edit('preset', self.st['saida'], 'preset', name=k))
+        self.fill(self.m_amp, self.g_amp, self.amps, [(x, f'+{x} dB' if x else 'Desligado (0 dB)') for x in range(0, int(st['amp_max']) + 1, 3)], lambda k: self.audio.edit('amp', self.st['saida'], 'amp', [k]))
+        for d, k in ((self.keys, st['preset']), (self.amps, st['amp'])):
+            for q, a in d.items(): a.setChecked(q == k)
+            next(iter(d.values())).actionGroup().setExclusive(k in d)
+        self.m_pre.setEnabled(st['eq_disponivel'] and not st['desligado_por_voce']); self.m_amp.setEnabled(self.m_pre.isEnabled())
+        if self.tray: self.tray.setIcon(self.icon_on if on else self.icon_off); self.tray.setToolTip(f"Áudio do VAIO\n{self.m_head.text()}\nMicrofone: {'sem ruído' if st['mic_ligado'] else 'filtro desligado'}")
+    def failed(self, m):
+        self.error = m; print('vaio-painel:', m, file=sys.stderr)
+        if self.win: self.win.msg.setText(m)
+        self.later.stop()
+    def open(self):
+        if not self.win: self.win = Window(self)
+        self.win.setWindowState(self.win.windowState() & ~Qt.WindowState.WindowMinimized); self.win.show(); self.win.raise_(); self.win.activateWindow()
+        if self.st: self.win.refresh(self.st, self.saved)
+
+    # ---- outra instancia ou o terminal ----
+    def client(self):
+        try:
+            c, _ = self.srv.accept()
+            with c:
+                c.settimeout(1); k = c.recv(64).decode(errors='replace').strip(); r = 'comando desconhecido'
+                if k == 'abrir': self.open(); r = 'vaio-painel: janela aberta'
+                elif k == 'estado': r = json.dumps(dict(pid=os.getpid(), janela=bool(self.win and self.win.isVisible()), bandeja=bool(self.tray and self.tray.isVisible()), erro=self.error, audio=self.st), ensure_ascii=False)
+                elif k == 'sair': r = 'vaio-painel: encerrado'
+                c.sendall(r.encode())
+        except OSError: return
+        if k == 'sair': self.quit()
+    def quit(self, *_):
+        if self.gone: return
+        self.gone = True
+        if self.win: self.win.meter.stop()
+        if self.tray: self.tray.hide()
+        if self.sub: self.sub.finished.disconnect(); self.sub.terminate(); self.sub.waitForFinished(1000)
+        self.srvn.setEnabled(False); self.srv.close(); os.path.exists(SOCK) and os.remove(SOCK); self.audio.quit(); super().quit()
+
+def main():
+    app = App()
+    if ARGS != ['--bandeja']: app.open()
+    return app.exec()
+
+if __name__ == '__main__': sys.exit(main())

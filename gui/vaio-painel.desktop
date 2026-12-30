@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=VAIO Audio
+Name[pt_BR]=Áudio do VAIO
+Comment=Equalizer, presets and amplifier for the VAIO speakers
+Comment[pt_BR]=Equalizador, predefinições e amplificador do VAIO
+Exec=@BIN@/vaio-painel
+Icon=vaio-painel
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=equalizer;equalizador;som;audio;graves;microfone;
+StartupWMClass=vaio-painel

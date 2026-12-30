@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""Controla o filtro dos alto-falantes.
+  vaio-saida on | off | status   liga, desliga (saida direta) ou mostra o estado
+  vaio-saida start               inicia em segundo plano (usado no login)
+Com fone no conector P2 o filtro sai do caminho sozinho e volta ao desconectar.
+So inicia no hardware para o qual foi medido (VAIO_AUDIO_FORCE=1 ignora a trava)."""
+import os, re, select, signal, subprocess, sys, time
+HOME = os.path.expanduser('~'); SINK = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
+FLAG = f'{HOME}/.config/pipewire/vaio-output.off'  # existe = usuario desligou
+PRODUCT = 'VJFE41F11X'
+ENV = dict(os.environ, LC_ALL='C')
+DAEMON = ['daemon', f'--pidfiles={HOME}/.run', '--name=vaio-output']
+
+def out(*a):
+    try: return subprocess.run(a, capture_output=True, text=True, env=ENV, timeout=5).stdout
+    except subprocess.TimeoutExpired: return ''
+
+def supported():
+    if os.environ.get('VAIO_AUDIO_FORCE') == '1': return True
+    try: return open('/sys/class/dmi/id/product_name').read().startswith(PRODUCT)
+    except OSError: return False
+
+def node_id():
+    i = None
+    for l in out('pw-cli', 'ls', 'Node').splitlines():
+        m = re.match(r'\s*id (\d+),', l)
+        if m: i = m[1]
+        elif re.search(r'node\.name = "vaio_speaker"', l): return i
+
+def port():
+    for s in out('pactl', 'list', 'sinks').split('\nSink #'):
+        if f'Name: {SINK}\n' in s:
+            m = re.search(r'Active Port: (\S+)', s); return m[1] if m else None
+
+def disabled(i):
+    m = re.search(r"key:'filter\.smart\.disabled' value:'(\w+)'", out('pw-metadata', '-n', 'filters', i))
+    return not (m and m[1] == 'false')
+
+def sync():
+    i = node_id()
+    if not i: return False
+    want = os.path.exists(FLAG) or port() != 'analog-output-speaker'
+    if disabled(i) != want:
+        out('pw-metadata', '-n', 'filters', i, 'filter.smart.disabled', str(want).lower(), 'Spa:String:JSON')
+    return True
+
+def run():
+    env = dict(os.environ, LADSPA_PATH=f'{HOME}/.local/lib/ladspa:/usr/lib64/ladspa')
+    procs = [subprocess.Popen(['/usr/bin/pipewire', '-c', 'vaio-output.conf'], env=env),
+             subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE, env=ENV)]
+    def stop(*_): sys.exit(0)
+    signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGINT, stop)
+    try:
+        for _ in range(50):
+            if sync(): break
+            time.sleep(.1)
+        fd = procs[1].stdout.fileno()
+        while procs[0].poll() is None:
+            if not select.select([fd], [], [], 30)[0]: continue
+            d = os.read(fd, 65536)
+            if not d: break  # o PipeWire caiu: sai e o daemon(1) recomeca
+            if re.search(rb' on (sink|card) #', d): time.sleep(.15); sync()
+    finally:
+        for p in procs: p.terminate()
+        for p in procs: p.wait()
+    sys.exit(1)
+
+def start():
+    if not supported():
+        print(f'vaio-saida: feito para o Positivo VAIO {PRODUCT}; nada a fazer neste computador'); sys.exit(0)
+    for _ in range(300):  # no login, o PipeWire pode ainda estar subindo
+        server = re.search(r'Server Name: (.*)', out('pactl', 'info'))
+        if server and 'PipeWire' not in server[1]:
+            print('vaio-saida: o servidor de audio nao e o PipeWire; nada a fazer'); sys.exit(0)
+        if server and SINK in out('pactl', 'list', 'short', 'sinks'): break
+        time.sleep(.2)
+    else: sys.exit('vaio-saida: o alto-falante nao apareceu no PipeWire')
+    if subprocess.run(DAEMON + ['--running']).returncode != 0:
+        os.makedirs(f'{HOME}/.run', exist_ok=True)
+        # stdin nulo: daemon(1) nao vai para segundo plano se for um socket
+        subprocess.run(['daemon', '-rB'] + DAEMON[1:] + ['--', '/usr/bin/python3', os.path.abspath(__file__), 'run'],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(50):
+        if node_id(): return
+        time.sleep(.1)
+    sys.exit('o filtro de saida nao subiu')
+
+def status():
+    i = node_id()
+    if not i: return 'filtro nao carregado (saida direta)'
+    p = port(); state = 'DESLIGADO (saida direta)' if disabled(i) else 'LIGADO'
+    return f'{state} | porta ativa: {p}' + (' | desligado por voce' if os.path.exists(FLAG) else '')
+
+if __name__ == '__main__':
+    c = sys.argv[1] if len(sys.argv) > 1 else 'status'
+    if c == 'run': run()
+    elif c == 'start': start()
+    elif c in ('on', 'off'):
+        if c == 'off': os.makedirs(os.path.dirname(FLAG), exist_ok=True); open(FLAG, 'w').close()
+        elif os.path.exists(FLAG): os.remove(FLAG)
+        sync(); time.sleep(.3)
+    elif c != 'status': sys.exit(__doc__)
+    print(status())

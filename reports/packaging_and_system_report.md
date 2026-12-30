@@ -1,5 +1,8 @@
 # Instalação no sistema todo e pacote Slackware — 2026-12-30
 
+> Este relatório é da versão 1.0.0. A 1.1.0 acrescenta equalizador, painel e bandeja, e o filtro desligado agora fica
+> neutro em vez de sair do caminho: veja [eq_panel_report.md](eq_panel_report.md).
+
 **Conclusão: é viável e seguro neste notebook.** O pacote `vaio-audio-fix` 1.0.0 instala, funciona para um
 usuário sem configuração e é removido sem sobras, em simulação. Falta instalá-lo de fato, como root, e
 fazer um login.

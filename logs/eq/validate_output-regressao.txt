@@ -1,0 +1,30 @@
+tempo real x simulacao: -106 dB de diferenca (perdas/estalos apareceriam aqui)
+
+| Sinal | Pico antes | Pico depois | Amostras no teto digital | RMS antes | RMS depois |
+|---|---:|---:|---:|---:|---:|
+| musica sintetica (pico -0,1 dBFS) | -0.1 | -1.5 | 0 | -10.0 | -16.8 |
+| ruido rosa (-14 dBFS RMS) | -0.2 | -1.7 | 0 | -14.0 | -15.2 |
+| pior caso: quadrada 90 Hz a 0 dBFS | 0.0 | -1.5 | 0 | -0.0 | -11.1 |
+| pior caso: seno 450 Hz a 0 dBFS | 0.0 | -1.5 | 0 | -3.0 | -4.5 |
+| seno 1 kHz a -20 dBFS | -20.0 | -22.4 | 0 | -23.0 | -30.2 |
+
+THD+N em 1 kHz: -80 dB
+
+| Faixa (Hz) | Música: antes | depois | dif. | Ruído rosa: dif. |
+|---|---:|---:|---:|---:|
+| 20–80 | -11.6 | -43.8 | -32.2 | -35.5 |
+| 80–150 | -16.8 | -32.1 | -15.3 | -10.6 |
+| 150–300 | -22.9 | -20.7 | +2.3 | -0.4 |
+| 300–700 | -26.5 | -19.7 | +6.8 | +3.5 |
+| 700–1400 | -35.6 | -36.7 | -1.1 | -4.7 |
+| 1400–3000 | -38.9 | -41.1 | -2.2 | -1.5 |
+| 3000–6000 | -45.6 | -46.0 | -0.3 | -0.1 |
+| 6000–16000 | -38.5 | -38.5 | -0.1 | +0.0 |
+
+xruns novos: 0
+C   91      0      0    ---     ---   ---   ---     0                  vaiotest_null
+C  100      0      0    ---     ---   ---   ---     0                  vaiotest_spk
+C   89      0      0    ---     ---   ---   ---     0                  vaiotest_spk_out
+R   91   2048  48000   1,1ms  14,4us  0,03  0,00    0     F32P 2 48000 vaiotest_null
+R  100      0      0  12,9us  20,7us  0,00  0,00    0     F32P 2 48000  + vaiotest_spk
+R   89      0      0   4,5us   1,1ms  0,00  0,03    0     F32P 2 48000  + vaiotest_spk_out

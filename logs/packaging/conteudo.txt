@@ -1,28 +1,38 @@
-drwxr-xr-x root/root         0 2026-12-30 06:16 ./
-drwxr-xr-x root/root         0 2026-12-30 06:16 etc/
-drwxr-xr-x root/root         0 2026-12-30 06:16 etc/xdg/
-drwxr-xr-x root/root         0 2026-12-30 06:16 etc/xdg/autostart/
--rw-r--r-- root/root       181 2026-12-30 06:16 etc/xdg/autostart/vaio-mic.desktop
--rw-r--r-- root/root       178 2026-12-30 06:16 etc/xdg/autostart/vaio-output.desktop
-drwxr-xr-x root/root         0 2026-12-30 06:16 install/
--rw-r--r-- root/root      1088 2026-12-30 06:16 install/slack-desc
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/bin/
--rwxr-xr-x root/root      1596 2026-12-30 06:16 usr/bin/vaio-mic-start
--rwxr-xr-x root/root      4652 2026-12-30 06:16 usr/bin/vaio-saida
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/doc/
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/
--rw-r--r-- root/root      5745 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/README.md
--rw-r--r-- root/root      1625 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/README.slackware
--rw-r--r-- root/root      4122 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/output_validation_report.md
--rw-r--r-- root/root      4369 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/packaging_and_system_report.md
--rw-r--r-- root/root      3262 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/vaio-audio-fix.SlackBuild
--rw-r--r-- root/root      2976 2026-12-30 06:16 usr/doc/vaio-audio-fix-1.0.0/validation_report.md
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/lib64/
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/lib64/ladspa/
--rwxr-xr-x root/root     18504 2026-12-30 06:16 usr/lib64/ladspa/vaio_output_ladspa.so
--rwxr-xr-x root/root     14440 2026-12-30 06:16 usr/lib64/ladspa/vaio_rnnoise_ladspa.so
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/share/
-drwxr-xr-x root/root         0 2026-12-30 06:16 usr/share/pipewire/
--rw-r--r-- root/root      2316 2026-12-30 06:16 usr/share/pipewire/vaio-mic.conf
--rw-r--r-- root/root      3937 2026-12-30 06:16 usr/share/pipewire/vaio-output.conf
+./
+etc/
+etc/xdg/
+etc/xdg/autostart/
+etc/xdg/autostart/vaio-mic.desktop
+etc/xdg/autostart/vaio-output.desktop
+etc/xdg/autostart/vaio-painel.desktop
+install/
+install/slack-desc
+usr/
+usr/bin/
+usr/bin/vaio-mic-start
+usr/bin/vaio-painel
+usr/bin/vaio-saida
+usr/doc/
+usr/doc/vaio-audio-fix-1.1.0/
+usr/doc/vaio-audio-fix-1.1.0/README.md
+usr/doc/vaio-audio-fix-1.1.0/README.slackware
+usr/doc/vaio-audio-fix-1.1.0/eq_panel_report.md
+usr/doc/vaio-audio-fix-1.1.0/output_validation_report.md
+usr/doc/vaio-audio-fix-1.1.0/packaging_and_system_report.md
+usr/doc/vaio-audio-fix-1.1.0/vaio-audio-fix.SlackBuild
+usr/doc/vaio-audio-fix-1.1.0/validation_report.md
+usr/lib64/
+usr/lib64/ladspa/
+usr/lib64/ladspa/vaio_output_ladspa.so
+usr/lib64/ladspa/vaio_rnnoise_ladspa.so
+usr/share/
+usr/share/applications/
+usr/share/applications/vaio-painel.desktop
+usr/share/icons/
+usr/share/icons/hicolor/
+usr/share/icons/hicolor/scalable/
+usr/share/icons/hicolor/scalable/apps/
+usr/share/icons/hicolor/scalable/apps/vaio-painel.svg
+usr/share/pipewire/
+usr/share/pipewire/vaio-mic.conf
+usr/share/pipewire/vaio-output.conf

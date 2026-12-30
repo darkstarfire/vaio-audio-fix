@@ -1,0 +1,5 @@
+| Medida | Bruto | Filtrado | Diferença |
+|---|---:|---:|---:|
+| RMS (dBFS) | -31.1 | -35.1 | -4.0 |
+| Pico (dBFS) | -21.0 | -22.2 | -1.3 |
+| Piso de ruído p10 (dBFS) | -31.5 | -52.5 | -21.0 |

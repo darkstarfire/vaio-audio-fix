@@ -8,19 +8,25 @@ por sua conta.
 
 REQUISITOS (todos na instalacao completa do Slackware -current):
 pipewire, wireplumber, rnnoise, python3, daemon, pulseaudio (pelo pactl).
+PyQt6 so para o painel e o icone da bandeja; sem ele, use o vaio-saida.
 O PipeWire precisa ser o servidor de audio. Com o PulseAudio no lugar dele,
 os filtros nao iniciam e nada muda.
 
 INSTALAR:  installpkg vaio-audio-fix-*.txz   (ou upgradepkg)
 Vale para todos os usuarios no proximo login. Para usar ja, rode como seu
 usuario, nao como root:
-    vaio-mic-start ; vaio-saida start
+    vaio-mic-start ; vaio-saida start ; vaio-painel
 
 LIGAR/DESLIGAR:
   Alto-falantes:  vaio-saida on | off | status   (cada usuario tem o seu)
-  Um usuario nao quer o filtro do microfone: copie
-  /etc/xdg/autostart/vaio-mic.desktop para ~/.config/autostart/ e acrescente
-  a linha Hidden=true.
+  Microfone:      vaio-saida mic on | off
+  Predefinicoes, equalizador e amplificador: "Audio do VAIO" no menu, o icone
+  da bandeja ou "vaio-saida preset" (veja vaio-saida --help).
+  Um usuario nao quer o filtro do microfone ou o icone da bandeja: copie
+  /etc/xdg/autostart/vaio-mic.desktop (ou vaio-painel.desktop) para
+  ~/.config/autostart/ e acrescente a linha Hidden=true.
+  Uma copia antiga (1.0.0) de vaio-output.conf continua valendo, mas nao tem
+  equalizador nem amplificador: apague-a ou parta da nova.
 
 AJUSTAR: nao edite /usr/share/pipewire, que e trocado a cada atualizacao.
 Copie vaio-mic.conf ou vaio-output.conf para /etc/pipewire/ (todos os
@@ -29,7 +35,8 @@ usuarios) ou ~/.config/pipewire/ (so voce). O pacote nunca mexe nessas copias.
 REMOVER:  removepkg vaio-audio-fix
 Quem estiver com sessao aberta deve sair e entrar de novo: os filtros ja
 carregados continuam ate la. Sobram so o que voce mesmo criou: copias de
-configuracao e ~/.config/pipewire/vaio-output.off, gravado por "vaio-saida off".
+configuracao, ~/.config/vaio-audio/ (seus ajustes) e, em ~/.config/pipewire/,
+vaio-output.off e vaio-mic.off, gravados ao desligar um filtro.
 
 INSTALACAO POR USUARIO (scripts/apply.sh do repositorio): tem prioridade
 sobre o pacote. Para passar a usar o pacote, rode antes scripts/revert.sh.

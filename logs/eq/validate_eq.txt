@@ -1,0 +1,40 @@
+ok     38 ajustes x 6 sinais extremos: pico nunca passa de -1.5 dBFS: maior pico -1.50 dBFS (varredura 20 Hz-20 kHz)
+ok     nenhuma amostra clipada: 0
+ok     sem estalo: padrao -> musica: -77 dB (sem troca: -115 dB)
+ok     sem estalo: musica -> noturno: -72 dB (sem troca: -115 dB)
+ok     sem estalo: noturno -> padrao: -82 dB (sem troca: -115 dB)
+ok     sem estalo: amplificador 0 -> 12: -94 dB (sem troca: -115 dB)
+ok     sem estalo: amplificador 12 -> 0: -111 dB (sem troca: -115 dB)
+ok     sem estalo: todas as bandas -12 -> +12: -62 dB (sem troca: -115 dB)
+ok     sem estalo: alto-falante -> direto: -68 dB (sem troca: -115 dB)
+ok     preamp automatico: EQ nunca passa de 0 dB
+
+| Saída | Predefinição | Preamp (dB) | Nivelador | Volume: música alta | música baixa | Diferença alta−baixa | Limitador |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Alto-falantes | Vaio Limpo | 0.0 | 1:1 | +0.0 | +0.0 | 14.0 | 0.6 |
+| Alto-falantes | Música | -5.0 | 1:1 | -2.0 | -2.0 | 14.0 | 0.0 |
+| Alto-falantes | Voz | -3.8 | 1.5:1 | -5.5 | -0.9 | 9.3 | 0.0 |
+| Alto-falantes | Filme | -3.0 | 2:1 | -3.0 | +3.9 | 7.0 | 0.0 |
+| Alto-falantes | Noturno | -2.5 | 4:1 | -3.6 | +6.9 | 3.5 | 1.8 |
+| Fone de ouvido | Música | -5.0 | 1:1 | -1.7 | -1.5 | 13.7 | 0.6 |
+| Fone de ouvido | Voz | -3.8 | 1.5:1 | -8.9 | -4.2 | 9.3 | 0.0 |
+| Fone de ouvido | Filme | -3.0 | 2:1 | -5.6 | +1.4 | 7.0 | 1.0 |
+| Fone de ouvido | Noturno | -2.5 | 4:1 | -8.7 | +2.0 | 3.4 | 3.4 |
+| Fone de ouvido | Fone de Ouvido | -2.5 | 1:1 | -1.4 | -1.1 | 13.8 | 0.6 |
+| Fone de ouvido | Direto | 0.0 | 1:1 | -0.7 | -0.0 | 13.3 | 1.4 |
+
+| Amplificador | Volume ganho: música alta | música baixa | Limitador (música alta) | THD+N 1 kHz a −20 dBFS | 450 Hz a 0 dBFS |
+|---:|---:|---:|---:|---:|---:|
+| +0 dB | +0.0 | +0.0 | 0.6 dB | -85 dB | -67 dB |
+| +3 dB | +2.2 | +3.0 | 3.6 dB | -85 dB | -67 dB |
+| +6 dB | +3.5 | +6.0 | 6.6 dB | -85 dB | -67 dB |
+| +9 dB | +4.7 | +9.0 | 9.6 dB | -85 dB | -67 dB |
+| +12 dB | +5.8 | +12.0 | 12.6 dB | -85 dB | -67 dB |
+ok     distorcao no amplificador maximo < 1%
+
+ok     tempo real: 64 trocas de predefinicao com musica tocando, todas aplicadas
+ok     tempo real: pico: -1.50 dBFS
+ok     tempo real: amostras clipadas: 0
+ok     tempo real: som sem buracos: trecho mais baixo -32 dBFS
+ok     tempo real: xruns novos no filtro: 0
+TUDO OK

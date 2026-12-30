@@ -12,7 +12,7 @@ cd $(dirname $0) ; CWD=$(pwd)
 SRC=$(cd ../.. ; pwd)
 
 PRGNAM=vaio-audio-fix
-VERSION=${VERSION:-1.0.0}
+VERSION=${VERSION:-1.1.0}
 BUILD=${BUILD:-1}
 TAG=${TAG:-_dsf}
 PKGTYPE=${PKGTYPE:-txz}
@@ -56,7 +56,7 @@ make -C $TMP/build-$PRGNAM CFLAGS="$SLKCFLAGS -Wall -Wextra -Wno-unused-paramete
 install -D -m 0755 -t $PKG/usr/lib$LIBDIRSUFFIX/ladspa $TMP/build-$PRGNAM/*_ladspa.so
 strip --strip-unneeded $PKG/usr/lib$LIBDIRSUFFIX/ladspa/*.so
 
-install -D -m 0755 -t $PKG/usr/bin $SRC/scripts/vaio-saida $SRC/scripts/vaio-mic-start
+install -D -m 0755 -t $PKG/usr/bin $SRC/scripts/vaio-saida $SRC/scripts/vaio-mic-start $SRC/gui/vaio-painel
 
 # Configuracoes de fabrica. Quem quiser mudar copia para /etc/pipewire ou
 # ~/.config/pipewire, que tem prioridade e nunca sao tocados pelo pacote.
@@ -77,10 +77,16 @@ chmod 0644 $PKG/usr/share/pipewire/vaio-mic.conf
 # Mesmos nomes da instalacao por usuario: em ~/.config/autostart eles
 # substituem os do sistema (regra XDG), entao nada inicia em dobro.
 mkdir -p $PKG/etc/xdg/autostart
-for f in vaio-mic vaio-output ; do
+for f in vaio-mic vaio-output vaio-painel ; do
   sed "s|@HOME@/.local/bin/|/usr/bin/|" $SRC/configs/$f.desktop > $PKG/etc/xdg/autostart/$f.desktop
   chmod 0644 $PKG/etc/xdg/autostart/$f.desktop
 done
+
+# Painel e icone na bandeja (PyQt6). Sem o PyQt6 o vaio-saida continua completo:
+install -D -m 0644 $SRC/gui/vaio-painel.svg $PKG/usr/share/icons/hicolor/scalable/apps/vaio-painel.svg
+mkdir -p $PKG/usr/share/applications
+sed "s|@BIN@|/usr/bin|" $SRC/gui/vaio-painel.desktop > $PKG/usr/share/applications/vaio-painel.desktop
+chmod 0644 $PKG/usr/share/applications/vaio-painel.desktop
 
 DOC=$PKG/usr/doc/$PRGNAM-$VERSION
 mkdir -p $DOC

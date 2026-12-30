@@ -1,0 +1,7 @@
+Glove, menu: ['Alto-falantes: Vaio Limpo', 'Processamento da saída', 'Redução de ruído do microfone', 'Predefinições', 'Vaio Limpo', 'Música', 'Voz', 'Filme']
+ok     Glove: Voz -> voz
+ok     Glove: +3 dB -> 3
+ok     Glove: Redução de ruído do microfone -> False
+ok     Glove: Redução de ruído do microfone -> True
+ok     Glove: Processamento da saída -> False
+ok     Glove: Processamento da saída -> True

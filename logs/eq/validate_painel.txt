@@ -1,0 +1,88 @@
+ok     apply.sh instala tudo
+       Microfone: ativo. Fonte padrao: vaio_mic_clean
+       LIGADO | porta ativa: analog-output-speaker | preset: Vaio Limpo | amplificador: +0 dB
+       Microfone: reducao de ruido LIGADA
+       Saida: LIGADO | porta ativa: analog-output-speaker | preset: Vaio Limpo | amplificador: +0 dB
+       Microfone: reducao de ruido LIGADA
+       Painel: icone na bandeja. Para abrir a janela: vaio-painel
+ok     apply.sh de novo: 1 painel
+ok     nada instalado aponta para fora do HOME de teste
+ok     comeca no padrao, ligado
+ok     preset musica chega ao filtro
+ok     preset voz chega ao filtro
+ok     preset filme chega ao filtro
+ok     preset noturno chega ao filtro
+ok     preset padrao chega ao filtro
+ok     preset de fone recusado no alto-falante
+ok     amplificador acima do limite recusado
+ok     banda acima do limite recusada
+ok     EQ manual
+ok     salva e reaplica um ajuste com nome
+ok     amplificador chega ao filtro
+ok     no fone: ajuste proprio, sem correcao do alto-falante nem o amplificador dele
+ok     fone volta a "direto": neutro
+ok     ha som na placa (saida padrao: alsa_output; fone, desligado)
+ok     ha som na placa (saida padrao: vaio_speaker; fone, desligado)
+ok     de volta ao alto-falante, o ajuste dele retorna
+ok     off: neutro, limitador em 0 dBFS
+ok     ha som na placa (saida padrao: alsa_output; alto-falante, desligado)
+ok     ha som na placa (saida padrao: vaio_speaker; alto-falante, desligado)
+ok     on: ajuste volta
+ok     ha som na placa (saida padrao: alsa_output; alto-falante, ligado)
+ok     ha som na placa (saida padrao: vaio_speaker; alto-falante, ligado)
+ok     microfone: reducao desligada
+ok     reiniciar filtros mantem ajuste e microfone desligado
+ok     microfone: volta a 24 dB
+ok     filtro morto volta sozinho com o ajuste
+ok     arquivo de ajustes invalido nao passa da faixa: {
+ok     arquivo de ajustes invalido nao passa da faixa: []
+ok     arquivo de ajustes invalido nao passa da faixa: {"alto-falante":{"preset":["x"],"a
+ok     arquivo de ajustes invalido nao passa da faixa: {"alto-falante":{"preset":"manual"
+ok     8 gravacoes ao mesmo tempo: nenhuma se perde
+ok     painel ativo, com icone na bandeja e sem janela
+ok     5 aberturas simultaneas: mesma instancia, 1 processo, 1 icone
+ok     e a janela abriu
+       menu: Alto-falantes: Vaio Limpo | Processamento da saída | Redução de ruído do microfone | Predefinições | Vaio Limpo | Música | Voz | Filme | Noturno | Minha sala | Manual | Amplificador | Desligado (0 dB) | +3 dB | +6 dB | +9 dB | +12 dB | Abrir painel… | Reiniciar filtros | Sair
+ok     menu: Noturno -> noturno
+ok     menu: +6 dB -> 6
+ok     menu: Processamento da saída -> True
+ok     menu: Processamento da saída -> True
+ok     menu: Redução de ruído do microfone -> False
+ok     menu: Redução de ruído do microfone -> True
+ok     mudanca no terminal aparece no painel e no menu
+ok     menu: Reiniciar filtros
+ok     menu: Sair encerra e tira o icone
+ok     filtros continuam sem o painel
+ok     --estado sem painel
+ok     SIGTERM: saida limpa
+ok     depois de morto a forca, abre de novo
+       so com o icone: 53 MB, 0.0% de CPU
+ok     janela: le o estado
+ok     janela: clicar em Música aplica e move as bandas
+ok     janela: arrastar 500 Hz ate +6 vira Manual
+ok     janela: amplificador em +9 com aviso
+ok     janela: teclado (seta) no amplificador
+ok     janela: duplo clique zera a banda
+ok     janela: salvar como
+ok     janela: nome repetido e recusado com aviso
+ok     janela: desligar a saida trava os controles
+ok     janela: microfone
+ok     janela: voltar ao padrao
+ok     janela: medidor mostra o nivel
+ok     janela: medidor le depois do filtro
+       medidor [-6.885336292046421, -6.885336292046421] ProcessState.Running 
+ok     fechar a janela para o medidor e mantem a bandeja
+ok     janela 420x700: sem texto cortado nem rolagem lateral
+ok     janela 560x800: sem texto cortado nem rolagem lateral
+ok     janela 1000x900: sem texto cortado nem rolagem lateral
+ok     contraste do texto >= 4,5 nos dois temas
+ok     janela: sem erros internos
+vaio-painel: "Música" ja e uma predefinicao
+ok     teste da janela terminou
+ok     revert.sh painel: so o painel sai
+ok     revert.sh saida: saida e painel saem, microfone fica ligado
+ok     ajustes guardados em backups/
+ok     reaplicar comeca limpo
+ok     revert.sh completo: nenhum arquivo nem processo restante
+ok     sink padrao de volta a placa
+TUDO OK

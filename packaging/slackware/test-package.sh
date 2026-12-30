@@ -17,7 +17,7 @@ case "${1:-}" in
 --session) # dentro do namespace, ja como o usuario comum. $2 = cenario
 	mkdir -p "$HOME" "$XDG_RUNTIME_DIR/pulse"; chmod 700 "$XDG_RUNTIME_DIR"; cd "$HOME"
 	P=()
-	trap 'for n in vaio-mic vaio-output; do daemon --pidfiles=$HOME/.run --name=$n --stop 2>/dev/null; done; kill "${P[@]}" 2>/dev/null; wait 2>/dev/null' EXIT
+	trap 'vaio-painel --sair >/dev/null 2>&1; for n in vaio-mic vaio-output; do daemon --pidfiles=$HOME/.run --name=$n --stop 2>/dev/null; done; kill "${P[@]}" 2>/dev/null; wait 2>/dev/null' EXIT
 	case $2 in
 	novo) # usuario sem configuracao; o PipeWire sobe 5 s depois do autostart
 		mkdir -p .config/pipewire/pipewire.conf.d .config/wireplumber/wireplumber.conf.d
@@ -40,6 +40,12 @@ case "${1:-}" in
 		vaio-saida off > /dev/null; ok "'off' grava so no HOME do usuario" "$(ls .config/pipewire/vaio-output.off)" .config/pipewire/vaio-output.off; vaio-saida on > /dev/null
 		daemon --pidfiles="$HOME/.run" --name=vaio-output --stop; sleep 1
 		sed 's/(graves e clareza)/(copia pessoal)/' /usr/share/pipewire/vaio-output.conf > .config/pipewire/vaio-output.conf; vaio-saida start > /dev/null
+		# painel numa tela e num D-Bus proprios, sem bandeja: o icone desiste e a janela abre mesmo assim
+		vaio-saida preset noturno > /dev/null; ok "predefinicao chega ao filtro do pacote" "$(vaio-saida status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["preset"])')" noturno
+		dbus-run-session -- env QT_QPA_PLATFORM=offscreen vaio-painel > painel.log 2>&1 & P+=($!)
+		for i in $(seq 50); do vaio-painel --estado > e.json 2>/dev/null && grep -q '"audio": {' e.json && break; sleep .1; done
+		ok "painel abre e le o estado" "$(python3 -c 'import json; e = json.load(open("e.json")); print(e["janela"], e["audio"]["preset"], e["erro"])')" "True noturno "
+		vaio-painel --sair > /dev/null; ok "painel encerra" "$(vaio-painel --estado > /dev/null; echo $?)" 1
 		ok "copia em ~/.config tem prioridade" "$(pactl list sinks | grep -q 'copia pessoal' && echo sim)" sim
 		ok "xruns" "$(pw-top -b -n 2 | awk '$1 ~ /^[A-Z]$/ && $2 ~ /^[0-9]+$/ && $9 > 0' | wc -l)" 0
 		;;
@@ -51,8 +57,8 @@ case "${1:-}" in
 		ok "nenhum processo em segundo plano" "$(ls .run 2>/dev/null | wc -l)" 0
 		;;
 	outro) # hardware diferente (product_name trocado por bind mount)
-		vaio-mic-start > a.log; A=$?; vaio-saida start > b.log; B=$?
-		ok "outro hardware: os dois saem sem erro" "$A $B" "0 0"; ok "outro hardware: nada iniciado" "$(ls .run 2>/dev/null | wc -l)" 0
+		vaio-mic-start > a.log; A=$?; vaio-saida start > b.log; B=$?; DISPLAY=:1 vaio-painel --bandeja > c.log; B=$((B + $?))
+		ok "outro hardware: filtros e painel saem sem erro" "$A $B" "0 0"; ok "outro hardware: nada iniciado" "$(ls .run 2>/dev/null | wc -l)" 0
 		;;
 	real) # hardware e PipeWire verdadeiros; HOME limpo
 		login; for i in $(seq 40); do [ "$(nodes vaio_speaker)$(nodes vaio_mic_clean)" = 11 ] && break; sleep .25; done; sleep 2
@@ -108,9 +114,9 @@ ok "sem setuid nem escrita por outros" "$(find "$T" \( -perm /6000 -o -perm -o+w
 ok "sem caminhos pessoais" "$(grep -rlE '/home/|@HOME@' "$T/usr/bin" "$T/usr/share" "$T/usr/lib64" "$T/etc" | wc -l)" 0
 ok "nao colide com arquivos de outros pacotes" "$(tar -tJf "$PKG" | grep -v '/$' | grep -v '^install/' | while read -r f; do grep -lxF "$f" /var/lib/pkgtools/packages/* | grep -v '/vaio-audio-fix-'; done | wc -l)" 0
 sh -n "$T/usr/bin/vaio-mic-start"; ok "sintaxe sh" $? 0
-python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$T/usr/bin/vaio-saida"; ok "sintaxe python" $? 0
+for f in vaio-saida vaio-painel; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' "$T/usr/bin/$f"; ok "sintaxe python $f" $? 0; done
 for f in "$T"/usr/share/pipewire/*.conf; do spa-json-dump "$f" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["context.modules"]) == 5'; ok "SPA-JSON $(basename "$f")" $? 0; done
-desktop-file-validate "$T"/etc/xdg/autostart/*.desktop; ok "desktop-file-validate" $? 0
+desktop-file-validate "$T"/etc/xdg/autostart/*.desktop "$T"/usr/share/applications/*.desktop; ok "desktop-file-validate" $? 0
 ok "slack-desc: 11 linhas, ate 70 colunas" "$(grep -c '^vaio-audio-fix:' "$T/install/slack-desc") $(sed -n 's/^vaio-audio-fix: //p' "$T/install/slack-desc" | awk 'length > 70' | wc -l)" "11 0"
 ok "bibliotecas resolvidas" "$(ldd "$T"/usr/lib64/ladspa/*.so | grep -c 'not found')" 0
 ok "mesmos nomes de autostart da instalacao por usuario" "$(cd "$T/etc/xdg/autostart" && ls | tr '\n' ' ')" "$(cd "$ROOT/configs" && ls ./*.desktop | sed 's|./||' | tr '\n' ' ')"

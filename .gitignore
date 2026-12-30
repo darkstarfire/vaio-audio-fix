@@ -7,3 +7,6 @@ backups/*/home/
 *.tgz
 *.tar.gz
 dist/
+backups/ajustes-*.json
+*.ogg
+gravacoes/

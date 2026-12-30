@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VAIO Audio (tray icon)
+Name[pt_BR]=Áudio do VAIO (ícone na bandeja)
+Exec=@HOME@/.local/bin/vaio-painel --bandeja
+Icon=vaio-painel
+Terminal=false
+NoDisplay=true

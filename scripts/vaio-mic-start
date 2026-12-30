@@ -19,9 +19,11 @@ until pw-cli info 0 >/dev/null 2>&1; do
 	i=$((i + 1)); [ $i -lt 300 ] || { echo "PipeWire nao respondeu" >&2; exit 1; }
 	sleep 0.2
 done
+# reducao de ruido desligada pelo usuario (vaio-saida mic off): vale tambem depois do login
+off() { [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/pipewire/vaio-mic.off" ] || "$(dirname "$0")/vaio-saida" mic off >/dev/null; }
 active && exit 0
 if $D --running; then
-	wait_active 10 && exit 0
+	wait_active 10 && { off; exit 0; }
 	$D --stop; sleep 1 # sobrou de um PipeWire anterior
 fi
 mkdir -p "$HOME/.run"
@@ -29,3 +31,4 @@ daemon -rB --pidfiles="$HOME/.run" --name=vaio-mic -- \
 	/usr/bin/env LADSPA_PATH="$HOME/.local/lib/ladspa:/usr/lib64/ladspa" /usr/bin/pipewire -c "$CONF" \
 	</dev/null >/dev/null 2>&1 # sem isso daemon(1) nao vai para segundo plano se stdin for socket
 wait_active 25 || { echo "o filtro nao subiu" >&2; exit 1; }
+off

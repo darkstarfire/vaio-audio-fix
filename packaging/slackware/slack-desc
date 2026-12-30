@@ -10,10 +10,10 @@ vaio-audio-fix: vaio-audio-fix (audio filters for the Positivo VAIO VJFE41F11X)
 vaio-audio-fix:
 vaio-audio-fix: PipeWire filters for one specific laptop: fan noise reduction for the
 vaio-audio-fix: internal microphone (RNNoise) and a tuned speaker chain (perceived
-vaio-audio-fix: bass, 1 kHz resonance cut, peak limiter). Headphones are bypassed.
+vaio-audio-fix: bass, 1 kHz resonance cut, peak limiter). Includes an 8-band equalizer
+vaio-audio-fix: with presets, a protected amplifier, a control panel and a tray icon.
 vaio-audio-fix:
 vaio-audio-fix: The tuning was measured on this model only. On any other computer the
 vaio-audio-fix: filters do not start.
-vaio-audio-fix:
 vaio-audio-fix: Homepage: https://github.com/darkstarfire/vaio-audio-fix
 vaio-audio-fix:

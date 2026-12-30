@@ -1,49 +1,207 @@
 #!/usr/bin/python3
-"""Controla o filtro dos alto-falantes.
-  vaio-saida on | off | status   liga, desliga (saida direta) ou mostra o estado
-  vaio-saida start               inicia em segundo plano (usado no login)
-Com fone no conector P2 o filtro sai do caminho sozinho e volta ao desconectar.
+"""Controla os filtros de audio do VAIO (alto-falantes, fone e microfone).
+  vaio-saida on | off | status [--json]   liga, desliga ou mostra o estado
+  vaio-saida preset [NOME]       lista ou aplica uma predefinicao na saida em uso
+  vaio-saida eq G1 ... G8        ajuste manual em dB (62 125 250 500 1k 2k 4k 8k Hz)
+  vaio-saida amp DB              amplificador: 0 a 12 dB no alto-falante, 0 a 6 no fone
+  vaio-saida salvar NOME | apagar NOME    guarda ou remove um ajuste seu
+  vaio-saida resetar             volta a saida em uso ao padrao seguro
+  vaio-saida mic on | off        reducao de ruido do microfone
+  vaio-saida start | reiniciar   inicia (usado no login) ou recarrega os filtros
+Alto-falante e fone tem ajustes separados, trocados sozinhos ao plugar. O fone comeca em "direto"
+(sem processamento). --fone ou --alto-falante escolhe a saida que nao esta em uso.
 So inicia no hardware para o qual foi medido (VAIO_AUDIO_FORCE=1 ignora a trava)."""
-import os, re, select, signal, subprocess, sys, time
+import cmath, contextlib, fcntl, json, math, os, re, select, signal, subprocess, sys, time
 HOME = os.path.expanduser('~'); SINK = 'alsa_output.pci-0000_00_1f.3.analog-stereo'
-FLAG = f'{HOME}/.config/pipewire/vaio-output.off'  # existe = usuario desligou
+CFG = os.environ.get('XDG_CONFIG_HOME') or f'{HOME}/.config'
+FLAG = f'{CFG}/pipewire/vaio-output.off'  # existe = usuario desligou
+MICFLAG = f'{CFG}/pipewire/vaio-mic.off'  # idem; guarda a supressao (dB) a restaurar
+STATE = f'{CFG}/vaio-audio/ajustes.json'
 PRODUCT = 'VJFE41F11X'
 ENV = dict(os.environ, LC_ALL='C')
 DAEMON = ['daemon', f'--pidfiles={HOME}/.run', '--name=vaio-output']
+MIC = 'nr:Max Attenuation (dB)'
+CEILING = -1.5  # teto do limitador, em dBFS
 
+# mesmas bandas de src/vaio_output_ladspa.c: (rotulo, Hz, Q, tipo)
+BANDS = [('62 Hz', 62, .7, -1), ('125 Hz', 125, 1.2, 0), ('250 Hz', 250, 1.2, 0), ('500 Hz', 500, 1.2, 0),
+         ('1 kHz', 1000, 1.2, 0), ('2 kHz', 2000, 1.2, 0), ('4 kHz', 4000, 1.2, 0), ('8 kHz', 8000, .7, 1)]
+# id: (nome, descricao, bandas em dB, nivelador). Nivelador 1 = nada; maior = baixos sobem, altos descem.
+PRESETS = {
+    'padrao': ('Vaio Limpo', 'Para o dia a dia', (0, 0, 0, 0, 0, 0, 0, 0), 1),
+    'musica': ('Música', 'Mais graves e brilho', (5, 4, 1.5, 0, -1, 0, 1.5, 2.5), 1),
+    'voz': ('Voz', 'Podcast, vídeo e aulas', (-8, -5, -2, 0, 1, 3, 2.5, 0), 1.5),
+    'filme': ('Filme', 'Diálogos claros, sala', (3, 2.5, 0, -1, 0, 2, 2, 1), 2),
+    'noturno': ('Noturno', 'Volume baixo, sem sustos', (-4, -3, 0, 1, 1, 2, 1, -1), 4),
+    'fone': ('Fone de Ouvido', 'Ajuste leve para o P2', (2.5, 1, 0, 0, 0, -.5, 1, 1.5), 1),
+    'direto': ('Direto', 'Sem nenhum processamento', (0, 0, 0, 0, 0, 0, 0, 0), 1)}
+OUTS = {'alto-falante': dict(padrao='padrao', amp=12, nome='Alto-falantes', sem=('fone', 'direto')),
+        'fone': dict(padrao='direto', amp=6, nome='Fone de ouvido', sem=('padrao',))}
+
+# ---- ajustes salvos ----
+def fresh(o): return dict(preset=OUTS[o]['padrao'], amp=0.0, bandas=[0.0] * 8, nivelador=1.0)
+
+def num(v, lo, hi, default=0.0):
+    try: v = float(v)
+    except (TypeError, ValueError): return default
+    return round(min(hi, max(lo, v)), 2) if math.isfinite(v) else default
+
+def curve(d):
+    b = d.get('bandas') if isinstance(d, dict) else None
+    b = b if isinstance(b, list) and len(b) == 8 else [0] * 8
+    return dict(bandas=[num(x, -12, 12) for x in b], nivelador=num(d.get('nivelador', 1) if isinstance(d, dict) else 1, 1, 6, 1.0))
+
+def load():
+    """Le e saneia: um arquivo estragado ou editado a mao nunca vira ganho fora da faixa."""
+    try: raw = json.load(open(STATE))
+    except (OSError, ValueError): raw = {}
+    raw = raw if isinstance(raw, dict) else {}
+    meus = raw.get('meus') if isinstance(raw.get('meus'), dict) else {}
+    s = dict(versao=1, meus={str(k)[:40]: curve(v) for k, v in meus.items()})
+    for o in OUTS:
+        r = raw.get(o) if isinstance(raw.get(o), dict) else {}
+        p = r.get('preset'); s[o] = dict(curve(r), preset=p, amp=num(r.get('amp'), 0, OUTS[o]['amp']))
+        if not isinstance(p, str) or p not in choices(s, o): s[o]['preset'] = OUTS[o]['padrao']
+    return s
+
+@contextlib.contextmanager
+def edit():
+    """Altera os ajustes sem perder a mudanca de outro processo (painel e terminal juntos)."""
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(os.path.dirname(STATE) + '/.trava', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX); s = load(); yield s
+        tmp = STATE + '.novo'
+        with open(tmp, 'w') as f: json.dump(s, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, STATE)
+
+def choices(s, o):
+    """predefinicoes que valem para a saida o, na ordem de exibicao: {id: (nome, descricao)}"""
+    r = {k: v[:2] for k, v in PRESETS.items() if k not in OUTS[o]['sem']}
+    r.update({'meu:' + k: (k, 'Seu ajuste') for k in sorted(s['meus'])})
+    return dict(r, manual=('Manual', 'Ajuste sem nome'))
+
+def values(s, o):
+    """(bandas, nivelador) do que esta escolhido"""
+    p = s[o]['preset']
+    if p in PRESETS: return list(PRESETS[p][2]), PRESETS[p][3]
+    d = s['meus'][p[4:]] if p.startswith('meu:') else s[o]
+    return list(d['bandas']), d['nivelador']
+
+def response(bandas, f):
+    """ganho do EQ em dB na frequencia f (biquads RBJ, os do plugin)"""
+    z = cmath.exp(-2j * math.pi * f / 48000); g = 0.0
+    for db, (_, fc, Q, t) in zip(bandas, BANDS):
+        if not db: continue
+        A = 10 ** (db / 40); w = 2 * math.pi * fc / 48000; c = math.cos(w); al = math.sin(w) / (2 * Q)
+        if t:
+            c *= t; q = 2 * math.sqrt(A) * al; p, m = A + 1, A - 1
+            b = (A * (p + m * c + q), -2 * t * A * (m + p * c), A * (p + m * c - q)); a = (p - m * c + q, 2 * t * (m - p * c), p - m * c - q)
+        else: b = (1 + al * A, -2 * c, 1 - al * A); a = (1 + al / A, -2 * c, 1 - al / A)
+        g += 20 * math.log10(abs((b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)))
+    return g
+
+def headroom(bandas):
+    """preamp que devolve ao EQ a folga que ele gasta: nenhuma frequencia sai mais alta do que entrou"""
+    return -max(0.0, max(response(bandas, 20 * 2 ** (i / 24)) for i in range(240))) if any(bandas) else 0.0
+
+def controls(s, o, bypass=False):
+    """todos os controles do filtro para a saida o"""
+    b, r = values(s, o); amp = s[o]['amp']
+    if bypass: b, r, amp = [0.0] * 8, 1.0, 0.0
+    c = 1.0 if o == 'alto-falante' and not bypass else 0.0
+    v = {f'eq:{n}': g for (n, *_), g in zip(BANDS, b)}
+    return dict(v, **{'eq:Preamp (dB)': headroom(b), 'bass:Correction': c, 'tone:Correction': c, 'tone:Leveler Ratio': r, 'tone:Amplifier (dB)': amp,
+                   'lim:Ceiling (dB)': 0.0 if bypass else CEILING})
+
+# ---- PipeWire ----
 def out(*a):
     try: return subprocess.run(a, capture_output=True, text=True, env=ENV, timeout=5).stdout
-    except subprocess.TimeoutExpired: return ''
+    except (subprocess.TimeoutExpired, OSError): return ''
 
 def supported():
     if os.environ.get('VAIO_AUDIO_FORCE') == '1': return True
     try: return open('/sys/class/dmi/id/product_name').read().startswith(PRODUCT)
     except OSError: return False
 
-def node_id():
-    i = None
-    for l in out('pw-cli', 'ls', 'Node').splitlines():
-        m = re.match(r'\s*id (\d+),', l)
-        if m: i = m[1]
-        elif re.search(r'node\.name = "vaio_speaker"', l): return i
+def look():
+    """retrato do PipeWire: nos dos filtros com seus controles, porta ativa e filtro inserido ou nao"""
+    r = dict(saida=None, mic=None, porta=None, direto=True)
+    try: objs = json.loads(out('pw-dump') or '[]')
+    except ValueError: return r
+    dev = None; smart = {}; routes = {}
+    for o in objs:
+        i = o.get('info') or {}; p = i.get('props') or {}; pr = i.get('params') or {}; n = p.get('node.name')
+        if n in ('vaio_speaker', 'vaio_mic_capture'):
+            v = {}
+            for x in pr.get('Props', []): q = x.get('params', []); v.update(zip(q[::2], q[1::2]))
+            r['saida' if n == 'vaio_speaker' else 'mic'] = (o['id'], v)
+        elif n == SINK: dev = p.get('device.id')
+        elif pr.get('Route'): routes[o['id']] = next((x['name'] for x in pr['Route'] if x.get('direction') == 'Output'), None)
+        elif (o.get('props') or {}).get('metadata.name') == 'filters':
+            smart = {m['subject']: m['value'] for m in o.get('metadata', []) if m['key'] == 'filter.smart.disabled'}
+    r['porta'] = routes.get(dev)
+    if r['saida']: r['direto'] = str(smart.get(r['saida'][0], True)).lower() != 'false'
+    return r
 
-def port():
-    for s in out('pactl', 'list', 'sinks').split('\nSink #'):
-        if f'Name: {SINK}\n' in s:
-            m = re.search(r'Active Port: (\S+)', s); return m[1] if m else None
+def outname(porta): return 'fone' if porta and 'speaker' not in porta else 'alto-falante'
 
-def disabled(i):
-    m = re.search(r"key:'filter\.smart\.disabled' value:'(\w+)'", out('pw-metadata', '-n', 'filters', i))
-    return not (m and m[1] == 'false')
+def send(node, want):
+    """aplica so o que difere. Uma copia antiga do .conf, sem estes controles, fica como esta."""
+    i, now = node
+    d = {k: v for k, v in want.items() if k in now and abs(now[k] - v) > 1e-3}
+    if d: out('pw-cli', 'set-param', str(i), 'Props', json.dumps({'params': [x for kv in d.items() for x in (kv[0], float(kv[1]))]}))
 
-def sync():
-    i = node_id()
-    if not i: return False
-    want = os.path.exists(FLAG) or port() != 'analog-output-speaker'
-    if disabled(i) != want:
-        out('pw-metadata', '-n', 'filters', i, 'filter.smart.disabled', str(want).lower(), 'Spa:String:JSON')
+def bypassed(s, o): return os.path.exists(FLAG) or (s[o]['preset'] == 'direto' and not s[o]['amp'])
+
+def sync(l=None):
+    l = l or look(); s = load()
+    if l['mic']:
+        if os.path.exists(MICFLAG): send(l['mic'], {MIC: 0.0})
+    if not l['saida']: return False
+    o = outname(l['porta']); by = bypassed(s, o) or not l['porta']
+    send(l['saida'], controls(s, o, by))
+    # Desligado = neutro, mas sempre no caminho: com filter.smart.disabled o WirePlumber solta a saida do filtro, e
+    # quem o escolheu como saida padrao ficaria sem som nenhum.
+    if l['direto']: out('pw-metadata', '-n', 'filters', str(l['saida'][0]), 'filter.smart.disabled', 'false', 'Spa:String:JSON')
     return True
 
+def mic(on):
+    l = look()
+    if on:
+        try: v = num(open(MICFLAG).read(), 1, 60, 24.0)
+        except OSError: v = None
+        if v is not None:
+            if l['mic']: send(l['mic'], {MIC: v})
+            os.remove(MICFLAG)
+    else:
+        if not os.path.exists(MICFLAG):
+            os.makedirs(os.path.dirname(MICFLAG), exist_ok=True)
+            open(MICFLAG, 'w').write(str((l['mic'][1].get(MIC) if l['mic'] else 0) or 24.0))
+        if l['mic']: send(l['mic'], {MIC: 0.0})
+
+def output(on):
+    if on:
+        with contextlib.suppress(FileNotFoundError): os.remove(FLAG)
+    else: os.makedirs(os.path.dirname(FLAG), exist_ok=True); open(FLAG, 'w').close()
+    sync()
+
+def status():
+    l = look(); s = load(); o = outname(l['porta']); b, r = values(s, o)
+    return dict(carregado=bool(l['saida']), ligado=bool(l['saida']) and not l['direto'] and bool(l['porta']) and not bypassed(s, o), desligado_por_voce=os.path.exists(FLAG),
+                porta=l['porta'], saida=o, preset=s[o]['preset'], preset_nome=choices(s, o)[s[o]['preset']][0], amp=s[o]['amp'], amp_max=OUTS[o]['amp'],
+                bandas=b, nivelador=r, eq_disponivel=bool(l['saida']) and 'eq:62 Hz' in l['saida'][1],
+                mic_carregado=bool(l['mic']), mic_ligado=bool(l['mic']) and (l['mic'][1].get(MIC) or 0) > 0)
+
+def text():
+    t = status()
+    if not t['carregado']: r = 'filtro nao carregado (saida direta)'
+    else:
+        r = 'LIGADO' if t['ligado'] else 'DESLIGADO (saida direta)'; r += f" | porta ativa: {t['porta']}"
+        r += ' | desligado por voce' if t['desligado_por_voce'] else f" | preset: {t['preset_nome']} | amplificador: +{t['amp']:g} dB"
+        if not t['eq_disponivel']: r += '\nAVISO: ha uma copia antiga de vaio-output.conf, sem equalizador. Atualize ou apague a sua copia.'
+    return r + '\nMicrofone: ' + ('filtro nao carregado' if not t['mic_carregado'] else 'reducao de ruido ' + ('LIGADA' if t['mic_ligado'] else 'DESLIGADA'))
+
+# ---- processo em segundo plano ----
 def run():
     env = dict(os.environ, LADSPA_PATH=f'{HOME}/.local/lib/ladspa:/usr/lib64/ladspa')
     procs = [subprocess.Popen(['/usr/bin/pipewire', '-c', 'vaio-output.conf'], env=env),
@@ -59,7 +217,7 @@ def run():
             if not select.select([fd], [], [], 30)[0]: continue
             d = os.read(fd, 65536)
             if not d: break  # o PipeWire caiu: sai e o daemon(1) recomeca
-            if re.search(rb' on (sink|card) #', d): time.sleep(.15); sync()
+            if re.search(rb" on (sink|card) #|'new' on source #", d): time.sleep(.15); sync()
     finally:
         for p in procs: p.terminate()
         for p in procs: p.wait()
@@ -81,23 +239,74 @@ def start():
         subprocess.run(['daemon', '-rB'] + DAEMON[1:] + ['--', '/usr/bin/python3', os.path.abspath(__file__), 'run'],
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
-        if node_id(): return
+        if look()['saida']: return
         time.sleep(.1)
     sys.exit('o filtro de saida nao subiu')
 
-def status():
-    i = node_id()
-    if not i: return 'filtro nao carregado (saida direta)'
-    p = port(); state = 'DESLIGADO (saida direta)' if disabled(i) else 'LIGADO'
-    return f'{state} | porta ativa: {p}' + (' | desligado por voce' if os.path.exists(FLAG) else '')
+def restart():
+    """recarrega os dois filtros (interrompe o som por um instante)"""
+    if not supported(): return start()
+    m = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vaio-mic-start')
+    for n in ('vaio-output', 'vaio-mic') if os.access(m, os.X_OK) else ('vaio-output',):
+        d = DAEMON[:2] + [f'--name={n}']
+        if subprocess.run(d + ['--running']).returncode == 0: subprocess.run(d + ['--stop'])
+    for _ in range(50):
+        l = look()
+        if not l['saida'] and not (l['mic'] and os.access(m, os.X_OK)): break
+        time.sleep(.1)
+    if os.access(m, os.X_OK): subprocess.run([m])
+    start()
 
-if __name__ == '__main__':
-    c = sys.argv[1] if len(sys.argv) > 1 else 'status'
+def main(a):
+    which = [o for o in OUTS if f'--{o}' in a]; js = '--json' in a; a = [x for x in a if x not in ('--fone', '--alto-falante', '--json')]
+    c, rest = (a[0], a[1:]) if a else ('status', [])
     if c == 'run': run()
     elif c == 'start': start()
-    elif c in ('on', 'off'):
-        if c == 'off': os.makedirs(os.path.dirname(FLAG), exist_ok=True); open(FLAG, 'w').close()
-        elif os.path.exists(FLAG): os.remove(FLAG)
-        sync(); time.sleep(.3)
+    elif c == 'reiniciar': restart()
+    elif c in ('on', 'off'): output(c == 'on'); time.sleep(.3)
+    elif c == 'mic':
+        if rest not in (['on'], ['off']): sys.exit(__doc__)
+        mic(rest == ['on']); time.sleep(.1)
+    elif c in ('preset', 'eq', 'amp', 'salvar', 'apagar', 'resetar'):
+        o = which[0] if which else outname(look()['porta']); name = ' '.join(rest).strip()
+        if c == 'preset' and not rest:
+            s = load()
+            for k, (n, d) in choices(s, o).items(): print('*' if k == s[o]['preset'] else ' ', f'{k:12} {n}: {d}')
+            return
+        try:
+            with edit() as s: change(s, o, c, rest, name)
+        except ValueError as e: sys.exit(f'vaio-saida: {e}')
+        sync(); time.sleep(.1)
     elif c != 'status': sys.exit(__doc__)
-    print(status())
+    print(json.dumps(status(), ensure_ascii=False) if js else text())
+
+def change(s, o, c, rest=(), name=''):
+    """uma mudanca nos ajustes; ValueError se o pedido nao vale"""
+    if c == 'preset':
+        p = name if name in choices(s, o) else 'meu:' + name
+        if p not in choices(s, o): raise ValueError(f'"{name}" nao existe para {OUTS[o]["nome"]}. Veja: vaio-saida preset')
+        if p == 'manual' and s[o]['preset'] != p: s[o].update(zip(('bandas', 'nivelador'), values(s, o)))
+        s[o]['preset'] = p
+    elif c == 'eq':
+        if len(rest) != 8: raise ValueError('sao 8 valores em dB, de -12 a 12')
+        try: v = [float(x) for x in rest]
+        except (TypeError, ValueError): raise ValueError('os valores precisam ser numeros')
+        if not all(abs(x) <= 12 for x in v): raise ValueError('cada banda vai de -12 a 12 dB')
+        s[o].update(nivelador=values(s, o)[1], bandas=v, preset='manual')
+    elif c == 'amp':
+        try: v = float(rest[0])
+        except (IndexError, ValueError): raise ValueError('informe o ganho em dB')
+        if not 0 <= v <= OUTS[o]['amp']: raise ValueError(f'o amplificador vai de 0 a {OUTS[o]["amp"]} dB em {OUTS[o]["nome"]}')
+        s[o]['amp'] = v
+    elif c == 'salvar':
+        if not name or len(name) > 40 or not name.isprintable(): raise ValueError('de um nome de ate 40 letras')
+        if name in PRESETS or name in [v[0] for v in PRESETS.values()] or name.lower() == 'manual': raise ValueError(f'"{name}" ja e uma predefinicao')
+        b, r = values(s, o); s['meus'][name] = dict(bandas=b, nivelador=r); s[o]['preset'] = 'meu:' + name
+    elif c == 'apagar':
+        if name not in s['meus']: raise ValueError(f'"{name}" nao existe')
+        for q in OUTS:
+            if s[q]['preset'] == 'meu:' + name: s[q]['preset'] = OUTS[q]['padrao']
+        del s['meus'][name]
+    elif c == 'resetar': s[o] = fresh(o)
+
+if __name__ == '__main__': main(sys.argv[1:])
