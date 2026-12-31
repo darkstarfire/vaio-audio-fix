@@ -1,7 +1,7 @@
 # Instalação no sistema todo e pacote Slackware — 2026-12-30
 
-> Este relatório é da versão 1.0.0. A 1.1.0 acrescenta equalizador, painel e bandeja, e o filtro desligado agora fica
-> neutro em vez de sair do caminho: veja [eq_panel_report.md](eq_panel_report.md).
+> As seções 1 a 5 são da versão 1.0.0, com as mudanças posteriores indicadas. A 1.1.0 está na seção 6. Equalizador,
+> painel e bandeja: [eq_panel_report.md](eq_panel_report.md).
 
 **Conclusão: é viável e seguro neste notebook.** O pacote `vaio-audio-fix` 1.0.0 instala, funciona para um
 usuário sem configuração e é removido sem sobras, em simulação. Falta instalá-lo de fato, como root, e
@@ -38,7 +38,7 @@ Cada usuário tem os próprios processos, como já ocorre com o PipeWire. Nada r
 | Nova versão do WirePlumber/PipeWire mudar os *smart filters* | sem o filtro, o som sai direto. **Reteste após atualizações grandes** |
 | Nova `librnnoise` incompatível | recompilar o pacote |
 
-Não há `doinst.sh`: nada precisa rodar na instalação. Os `.desktop` não usam `.new` de propósito, pois o
+O `doinst.sh`, incluído na 1.1.0, só atualiza os caches do menu e dos ícones. Os `.desktop` não usam `.new` de propósito, pois o
 `removepkg` deixaria para trás os arquivos renomeados. O `pipewire.desktop` do Slackware segue o mesmo padrão.
 **Consequência:** edições em `/etc/xdg/autostart/vaio-*.desktop` se perdem na atualização. Para desativar,
 use a cópia em `~/.config/autostart` com `Hidden=true`.
@@ -70,7 +70,29 @@ use a cópia em `~/.config/autostart` com `Hidden=true`.
 - máquina limpa com Slackware -current
 
 ## 5. Pendências
-- **Licença:** o repositório não tem arquivo `LICENSE`. Os plugins se declaram MIT, mas quem publica precisa
-  confirmar antes de redistribuir. `src/ladspa.h` é LGPL 2.1, usado só na compilação.
+- **Licença:** resolvida na 1.1.0 com o arquivo `LICENSE` (MIT, como os plugins já declaravam).
 - **Repositório privado:** o `slack-desc` aponta para ele; outros usuários não conseguem abrir.
 - **Alcance:** só o VJFE41F11X foi medido. Outros modelos VJFE podem ter alto-falantes diferentes.
+
+## 6. Pacote 1.1.0
+**O que mudou no empacotamento**
+
+| Item | Agora |
+|---|---|
+| SlackBuild | `set -eu`, caminhos entre aspas, `chmod -R u+w,go-w,a+rX-st`, `chown root:root` |
+| `SLKCFLAGS` | `-O2 -march=x86-64 -mtune=generic -fPIC`, as opções com que o Slackware -current compila |
+| `doinst.sh` | menu e cache de ícones, só se a ferramenta existir e, nos ícones, só se já houver cache |
+| `/usr/doc` | licença, SlackBuild e relatórios na árvore do repositório, para os links do README funcionarem |
+
+**Testes** (46 verificações, 0 falhas; saída em `logs/packaging/test-isolado-1.1.0.txt`). Além dos da seção 3:
+- pacote gerado a partir só dos arquivos do git, sem variáveis herdadas e com `umask 077`
+- `doinst.sh` duas vezes seguidas, com e sem as ferramentas, com e sem cache de ícones
+- `installpkg --root`, permissões, régua do `slack-desc`, documentação e ausência de restos de build
+- painel e predefinições usando os filtros do pacote
+
+O modo `real` do teste (filtros do pacote na placa de verdade) só foi executado na 1.0.0.
+
+**Escolhas que fogem do SlackBuilds.org**
+- O código-fonte está no mesmo repositório, então o SlackBuild compila a cópia local em vez de um `.tar.gz` baixado.
+- Não há arquivo `.info`. O SlackBuilds.org aceita só a versão estável do Slackware e exige download público; este
+  projeto é para o -current e o repositório é privado.

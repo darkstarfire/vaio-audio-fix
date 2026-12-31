@@ -134,18 +134,34 @@ Mais ou menos supressão: mude `Max Attenuation (dB)` em `configs/50-vaio-mic-rn
 rode `apply.sh`. Valores altos deixam o silêncio mais limpo e a voz um pouco menos natural.
 
 ## Pacote Slackware
-Viável no Slackware64 -current, para qualquer usuário e ambiente que siga o autostart XDG. Testado em
-simulação, **ainda não instalado de verdade**: veja o [relatório](reports/packaging_and_system_report.md).
+Para **Slackware64 -current** (x86_64), para todos os usuários da máquina. Não foi testado no 15.0, que tem versões mais
+antigas do PipeWire e do WirePlumber. Testado com as ferramentas reais do Slackware em ambiente isolado, **ainda não
+instalado de verdade**: veja o [relatório](reports/packaging_and_system_report.md).
 
+**Dependências**, todas do próprio Slackware: `pipewire`, `wireplumber`, `rnnoise`, `python3`, `daemon` e `pulseaudio` (só
+pelo `pactl`). `PyQt6` é opcional, para o painel e a bandeja. O PipeWire precisa ser o servidor de áudio.
+
+Baixe o `.txz` e o `.sha256` da [página de versões](https://github.com/darkstarfire/vaio-audio-fix/releases) e, na mesma
+pasta:
 ```sh
-# gerar (sem root; com root, basta rodar o SlackBuild)
-OUTPUT=$PWD/dist TMP=$(mktemp -d) unshare -r packaging/slackware/vaio-audio-fix.SlackBuild
-packaging/slackware/test-package.sh dist/vaio-audio-fix-*.txz   # testa sem tocar no sistema
+sha256sum -c vaio-audio-fix-1.1.0-x86_64-1_dsf.txz.sha256
 
 # como root
-installpkg dist/vaio-audio-fix-1.1.0-x86_64-1_dsf.txz     # ou upgradepkg
-removepkg vaio-audio-fix
+installpkg vaio-audio-fix-1.1.0-x86_64-1_dsf.txz     # primeira vez
+upgradepkg vaio-audio-fix-1.1.0-x86_64-1_dsf.txz     # atualizar
+removepkg vaio-audio-fix                             # remover
 ```
+
+Para gerar o pacote você mesmo, numa cópia do repositório:
+```sh
+# como root: o pacote sai em /tmp
+packaging/slackware/vaio-audio-fix.SlackBuild
+# ou sem root
+OUTPUT=$PWD/dist TMP=$(mktemp -d) unshare -r packaging/slackware/vaio-audio-fix.SlackBuild
+packaging/slackware/test-package.sh dist/vaio-audio-fix-1.1.0-*.txz   # testa sem tocar no sistema
+```
+O SlackBuild aceita `VERSION`, `ARCH` (só `x86_64`), `BUILD`, `TAG`, `TMP`, `OUTPUT` e `PKGTYPE`. O `.txz` não fica no git.
+
 - Vale no próximo login. Para ativar já, como seu usuário: `vaio-mic-start; vaio-saida start; vaio-painel`.
 - A instalação por usuário tem prioridade sobre o pacote. Para trocar, rode antes `scripts/revert.sh`.
 - Para ajustar, copie `/usr/share/pipewire/vaio-output.conf` ou `vaio-mic.conf` para `/etc/pipewire/` (todos) ou
@@ -159,3 +175,7 @@ removepkg vaio-audio-fix
 Ao reverter, seus ajustes de equalizador vão para `backups/ajustes-*.json`; para reaproveitar, copie de volta para
 `~/.config/vaio-audio/ajustes.json`. O backup original está em `backups/`. A parte pessoal (cookie do PulseAudio, estado do WirePlumber) e as
 gravações ficam só nesta máquina, fora do git.
+
+## Licença
+[MIT](LICENSE). A exceção é `src/ladspa.h`, da API LADSPA, sob LGPL 2.1 ou posterior e usado só na compilação. A
+`librnnoise` não vem junto: é a do Slackware.

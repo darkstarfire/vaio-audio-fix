@@ -6,6 +6,8 @@ alto-falantes foi medido neste modelo e pioraria o som em outro. Em qualquer
 outro computador os filtros nao iniciam. VAIO_AUDIO_FORCE=1 ignora a trava,
 por sua conta.
 
+SISTEMA: Slackware64 -current (x86_64). Nao foi testado no 15.0.
+
 REQUISITOS (todos na instalacao completa do Slackware -current):
 pipewire, wireplumber, rnnoise, python3, daemon, pulseaudio (pelo pactl).
 PyQt6 so para o painel e o icone da bandeja; sem ele, use o vaio-saida.
@@ -37,6 +39,8 @@ Quem estiver com sessao aberta deve sair e entrar de novo: os filtros ja
 carregados continuam ate la. Sobram so o que voce mesmo criou: copias de
 configuracao, ~/.config/vaio-audio/ (seus ajustes) e, em ~/.config/pipewire/,
 vaio-output.off e vaio-mic.off, gravados ao desligar um filtro.
+
+LICENCA: MIT (arquivo LICENSE nesta pasta).
 
 INSTALACAO POR USUARIO (scripts/apply.sh do repositorio): tem prioridade
 sobre o pacote. Para passar a usar o pacote, rode antes scripts/revert.sh.

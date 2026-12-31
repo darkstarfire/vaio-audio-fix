@@ -10,10 +10,17 @@ ok     SPA-JSON vaio-mic.conf
 ok     SPA-JSON vaio-output.conf
 ok     desktop-file-validate
 ok     slack-desc: 11 linhas, ate 70 colunas
+ok     slack-desc: regua alinhada com os dois-pontos
+ok     instalador: so slack-desc e doinst.sh
+ok     sintaxe doinst.sh
+ok     permissoes 755/644
+ok     documentacao: licenca, SlackBuild e links do README
+ok     sem .la, .a, __pycache__ ou restos de build
+ok     bibliotecas sem simbolos de depuracao
 ok     bibliotecas resolvidas
 ok     mesmos nomes de autostart da instalacao por usuario
 == instalacao (overlay)
-vaio-audio-fix-1.1.0-x86_64-1_dsf: audio filters for the Positivo VAIO V [ 160K]
+vaio-audio-fix-1.1.0-x86_64-1_dsf: audio filters for the Positivo VAIO V [ 210K]
 ok     installpkg: arquivos no lugar
 ok     filtro do microfone sobe com PipeWire atrasado, 1 so vez
 ok     filtro da saida sobe com PipeWire atrasado, 1 so vez
@@ -31,6 +38,10 @@ ok     com PulseAudio, saida desiste sem erro
 ok     nenhum processo em segundo plano
 ok     outro hardware: filtros e painel saem sem erro
 ok     outro hardware: nada iniciado
+ok     doinst.sh nao cria cache de icones
+ok     doinst.sh atualiza cache existente, 2 vezes
+ok     doinst.sh sem as ferramentas
+ok     installpkg --root
 ok     upgradepkg --reinstall
 ok     removepkg: nenhum arquivo restante
 ok     diretorios vazios removidos

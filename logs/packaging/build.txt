@@ -1,9 +1,7 @@
-make: Entrando no diretório '/tmp/X/bt/build-vaio-audio-fix'
-
-cc -O2 -fPIC -Wall -Wextra -Wno-unused-parameter -fPIC -shared -Wl,-z,defs -o vaio_rnnoise_ladspa.so vaio_rnnoise_ladspa.c  -lrnnoise -lm
-cc -O2 -fPIC -Wall -Wextra -Wno-unused-parameter -fPIC -shared -Wl,-z,defs -o vaio_output_ladspa.so vaio_output_ladspa.c   -lm
-make: Saindo do diretório '/tmp/X/bt/build-vaio-audio-fix'
-
+make: Entering directory 'TMP/tmp/build-vaio-audio-fix'
+cc -O2 -march=x86-64 -mtune=generic -fPIC -Wall -Wextra -Wno-unused-parameter -fPIC -shared -Wl,-z,defs -o vaio_rnnoise_ladspa.so vaio_rnnoise_ladspa.c  -lrnnoise -lm
+cc -O2 -march=x86-64 -mtune=generic -fPIC -Wall -Wextra -Wno-unused-parameter -fPIC -shared -Wl,-z,defs -o vaio_output_ladspa.so vaio_output_ladspa.c   -lm
+make: Leaving directory 'TMP/tmp/build-vaio-audio-fix'
 
 Slackware package maker, version 3.141592653.
 
@@ -21,7 +19,7 @@ Would you like to reset all directory permissions to 755 (drwxr-xr-x) and
 directory ownerships to root:root ([y]es, [n]o)? n
 
 
-Creating Slackware package:  ~/vaio-audio-fix/dist/vaio-audio-fix-1.1.0-x86_64-1_dsf.txz
+Creating Slackware package:  TMP/out/vaio-audio-fix-1.1.0-x86_64-1_dsf.txz
 
 ./
 etc/
@@ -31,6 +29,7 @@ etc/xdg/autostart/vaio-mic.desktop
 etc/xdg/autostart/vaio-output.desktop
 etc/xdg/autostart/vaio-painel.desktop
 install/
+install/doinst.sh
 install/slack-desc
 usr/
 usr/bin/
@@ -39,13 +38,17 @@ usr/bin/vaio-painel
 usr/bin/vaio-saida
 usr/doc/
 usr/doc/vaio-audio-fix-1.1.0/
+usr/doc/vaio-audio-fix-1.1.0/LICENSE
 usr/doc/vaio-audio-fix-1.1.0/README.md
 usr/doc/vaio-audio-fix-1.1.0/README.slackware
-usr/doc/vaio-audio-fix-1.1.0/eq_panel_report.md
-usr/doc/vaio-audio-fix-1.1.0/output_validation_report.md
-usr/doc/vaio-audio-fix-1.1.0/packaging_and_system_report.md
+usr/doc/vaio-audio-fix-1.1.0/reports/
+usr/doc/vaio-audio-fix-1.1.0/reports/eq_panel_report.md
+usr/doc/vaio-audio-fix-1.1.0/reports/img/
+usr/doc/vaio-audio-fix-1.1.0/reports/img/painel-claro.png
+usr/doc/vaio-audio-fix-1.1.0/reports/output_validation_report.md
+usr/doc/vaio-audio-fix-1.1.0/reports/packaging_and_system_report.md
+usr/doc/vaio-audio-fix-1.1.0/reports/validation_report.md
 usr/doc/vaio-audio-fix-1.1.0/vaio-audio-fix.SlackBuild
-usr/doc/vaio-audio-fix-1.1.0/validation_report.md
 usr/lib64/
 usr/lib64/ladspa/
 usr/lib64/ladspa/vaio_output_ladspa.so
@@ -62,5 +65,5 @@ usr/share/pipewire/
 usr/share/pipewire/vaio-mic.conf
 usr/share/pipewire/vaio-output.conf
 
-Slackware package ~/vaio-audio-fix/dist/vaio-audio-fix-1.1.0-x86_64-1_dsf.txz created.
+Slackware package TMP/out/vaio-audio-fix-1.1.0-x86_64-1_dsf.txz created.
 

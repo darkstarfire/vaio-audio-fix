@@ -1,6 +1,8 @@
 #!/bin/bash
 
-# Slackware build script for vaio-audio-fix
+# Slackware build script for vaio-audio-fix (Slackware64 -current)
+# Copyright (c) 2026 darkstarfire. Licenca MIT, veja o arquivo LICENSE.
+#
 # Filtros de audio para o Positivo VAIO VJFE41F11X (somente este hardware).
 #
 # Uso, a partir de uma copia do repositorio:
@@ -8,96 +10,98 @@
 # Sem root (o pacote sai igual, com dono root:root):
 #   OUTPUT=$PWD/out TMP=$(mktemp -d) unshare -r packaging/slackware/vaio-audio-fix.SlackBuild
 
-cd $(dirname $0) ; CWD=$(pwd)
+set -eu
+
+cd "$(dirname "$0")" ; CWD=$(pwd)
 SRC=$(cd ../.. ; pwd)
 
 PRGNAM=vaio-audio-fix
 VERSION=${VERSION:-1.1.0}
+ARCH=${ARCH:-$(uname -m)}
 BUILD=${BUILD:-1}
 TAG=${TAG:-_dsf}
 PKGTYPE=${PKGTYPE:-txz}
 
-if [ -z "$ARCH" ]; then
-  ARCH=$( uname -m )
-fi
-
-# Usado pelo upgradepkg e por outras ferramentas:
-if [ ! -z "${PRINT_PACKAGE_NAME}" ]; then
+# So informa o nome do pacote, para outras ferramentas:
+if [ -n "${PRINT_PACKAGE_NAME:-}" ]; then
   echo "$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"
   exit 0
 fi
 
 # O notebook e o caminho /usr/lib64/ladspa usado nos scripts sao de 64 bits:
 if [ "$ARCH" != "x86_64" ]; then
-  echo "ERRO: somente x86_64."
+  echo "ERRO: somente x86_64." >&2
   exit 1
 fi
-SLKCFLAGS="-O2 -fPIC"
+# As mesmas opcoes que o Slackware64 -current usa:
+SLKCFLAGS="-O2 -march=x86-64 -mtune=generic -fPIC"
 LIBDIRSUFFIX="64"
 
 if [ "$(id -u)" != "0" ]; then
-  echo "ERRO: rode como root ou com 'unshare -r' (veja o inicio deste script)."
+  echo "ERRO: rode como root ou com 'unshare -r' (veja o inicio deste script)." >&2
   exit 1
 fi
-
-set -e
 
 TMP=${TMP:-/tmp/SBo}
 PKG=$TMP/package-$PRGNAM
 OUTPUT=${OUTPUT:-/tmp}
 
-rm -rf $PKG $TMP/build-$PRGNAM
-mkdir -p $TMP $PKG $OUTPUT $TMP/build-$PRGNAM
+rm -rf "$PKG" "$TMP/build-$PRGNAM"
+mkdir -p "$PKG" "$OUTPUT" "$TMP/build-$PRGNAM"
+OUTPUT=$(cd "$OUTPUT" ; pwd)
 
 # Compila numa copia, sem mexer no repositorio:
-cp $SRC/src/*.c $SRC/src/*.h $SRC/src/Makefile $TMP/build-$PRGNAM/
-make -C $TMP/build-$PRGNAM CFLAGS="$SLKCFLAGS -Wall -Wextra -Wno-unused-parameter"
+cp "$SRC/src/"*.c "$SRC/src/"*.h "$SRC/src/Makefile" "$TMP/build-$PRGNAM/"
+make -C "$TMP/build-$PRGNAM" CFLAGS="$SLKCFLAGS -Wall -Wextra -Wno-unused-parameter"
 
-install -D -m 0755 -t $PKG/usr/lib$LIBDIRSUFFIX/ladspa $TMP/build-$PRGNAM/*_ladspa.so
-strip --strip-unneeded $PKG/usr/lib$LIBDIRSUFFIX/ladspa/*.so
+install -D -m 0755 -t "$PKG/usr/lib$LIBDIRSUFFIX/ladspa" "$TMP/build-$PRGNAM/"*_ladspa.so
+strip --strip-unneeded "$PKG/usr/lib$LIBDIRSUFFIX/ladspa/"*.so
 
-install -D -m 0755 -t $PKG/usr/bin $SRC/scripts/vaio-saida $SRC/scripts/vaio-mic-start $SRC/gui/vaio-painel
+install -D -m 0755 -t "$PKG/usr/bin" "$SRC/scripts/vaio-saida" "$SRC/scripts/vaio-mic-start" "$SRC/gui/vaio-painel"
 
 # Configuracoes de fabrica. Quem quiser mudar copia para /etc/pipewire ou
 # ~/.config/pipewire, que tem prioridade e nunca sao tocados pelo pacote.
-install -D -m 0644 $SRC/configs/vaio-output.conf $PKG/usr/share/pipewire/vaio-output.conf
+install -D -m 0644 "$SRC/configs/vaio-output.conf" "$PKG/usr/share/pipewire/vaio-output.conf"
 # O filtro do microfone no repositorio e um trecho para filter-chain.conf.d; aqui
 # vira um arquivo completo, para nao interferir no filter-chain.conf de ninguem.
 {
-  sed -n '/^context.properties/,/^}/p' $SRC/configs/vaio-output.conf
-  sed "/^context\.modules = \[\$/r /dev/stdin" $SRC/configs/50-vaio-mic-rnnoise.conf <<EOF
+  sed -n '/^context.properties/,/^}/p' "$SRC/configs/vaio-output.conf"
+  sed "/^context\.modules = \[\$/r /dev/stdin" "$SRC/configs/50-vaio-mic-rnnoise.conf" <<EOF
     { name = libpipewire-module-rt args = { } flags = [ ifexists nofail ] }
     { name = libpipewire-module-protocol-native }
     { name = libpipewire-module-client-node }
     { name = libpipewire-module-adapter }
 EOF
-} > $PKG/usr/share/pipewire/vaio-mic.conf
-chmod 0644 $PKG/usr/share/pipewire/vaio-mic.conf
+} > "$PKG/usr/share/pipewire/vaio-mic.conf"
+chmod 0644 "$PKG/usr/share/pipewire/vaio-mic.conf"
 
 # Mesmos nomes da instalacao por usuario: em ~/.config/autostart eles
 # substituem os do sistema (regra XDG), entao nada inicia em dobro.
-mkdir -p $PKG/etc/xdg/autostart
+mkdir -p "$PKG/etc/xdg/autostart"
 for f in vaio-mic vaio-output vaio-painel ; do
-  sed "s|@HOME@/.local/bin/|/usr/bin/|" $SRC/configs/$f.desktop > $PKG/etc/xdg/autostart/$f.desktop
-  chmod 0644 $PKG/etc/xdg/autostart/$f.desktop
+  sed "s|@HOME@/.local/bin/|/usr/bin/|" "$SRC/configs/$f.desktop" > "$PKG/etc/xdg/autostart/$f.desktop"
+  chmod 0644 "$PKG/etc/xdg/autostart/$f.desktop"
 done
 
 # Painel e icone na bandeja (PyQt6). Sem o PyQt6 o vaio-saida continua completo:
-install -D -m 0644 $SRC/gui/vaio-painel.svg $PKG/usr/share/icons/hicolor/scalable/apps/vaio-painel.svg
-mkdir -p $PKG/usr/share/applications
-sed "s|@BIN@|/usr/bin|" $SRC/gui/vaio-painel.desktop > $PKG/usr/share/applications/vaio-painel.desktop
-chmod 0644 $PKG/usr/share/applications/vaio-painel.desktop
+install -D -m 0644 "$SRC/gui/vaio-painel.svg" "$PKG/usr/share/icons/hicolor/scalable/apps/vaio-painel.svg"
+mkdir -p "$PKG/usr/share/applications"
+sed "s|@BIN@|/usr/bin|" "$SRC/gui/vaio-painel.desktop" > "$PKG/usr/share/applications/vaio-painel.desktop"
+chmod 0644 "$PKG/usr/share/applications/vaio-painel.desktop"
 
+# Mesma arvore do repositorio, para os links do README funcionarem:
 DOC=$PKG/usr/doc/$PRGNAM-$VERSION
-mkdir -p $DOC
-cp $SRC/README.md $CWD/README.slackware $SRC/reports/*.md $CWD/$PRGNAM.SlackBuild $DOC/
-chmod 0644 $DOC/*
+mkdir -p "$DOC/reports/img"
+cp "$SRC/README.md" "$SRC/LICENSE" "$CWD/README.slackware" "$DOC/"
+cp "$SRC/reports/"*.md "$DOC/reports/"
+cp "$SRC/reports/img/painel-claro.png" "$DOC/reports/img/"
+cat "$CWD/$PRGNAM.SlackBuild" > "$DOC/$PRGNAM.SlackBuild"
 
-mkdir -p $PKG/install
-cat $CWD/slack-desc > $PKG/install/slack-desc
+mkdir -p "$PKG/install"
+cat "$CWD/slack-desc" > "$PKG/install/slack-desc"
+cat "$CWD/doinst.sh" > "$PKG/install/doinst.sh"
 
-find $PKG -type d -exec chmod 0755 {} +
-chown -R root:root $PKG
-
-cd $PKG
-/sbin/makepkg -l y -c n $OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE
+cd "$PKG"
+chown -R root:root .
+chmod -R u+w,go-w,a+rX-st .
+/sbin/makepkg -l y -c n "$OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"

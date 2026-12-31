@@ -96,13 +96,23 @@ case "${1:-}" in
 	wait $A; FAILS=$((FAILS + $?)); wait $B; FAILS=$((FAILS + $?)); cat "$W/novo.txt" "$W/pulse.txt"
 	echo Outro-Notebook > "$W/dmi"; mount --bind "$W/dmi" "$(readlink -f /sys/class/dmi/id/product_name)"
 	session outro; FAILS=$((FAILS + $?))
+	# doinst.sh: sem as ferramentas nao falha; com elas atualiza o cache existente; nunca cria um
+	mkdir -p "$W/raiz"; tar -C "$W/raiz" -xJf "$PKG"; I=usr/share/icons/hicolor
+	doinst() { (cd "$W/raiz" && bash -e install/doinst.sh 2>&1); echo "$?"; }
+	ok "doinst.sh nao cria cache de icones" "$(doinst)$(doinst)$(ls "$W/raiz/$I"/icon-theme.cache 2>/dev/null)" 00
+	cp /$I/index.theme "$W/raiz/$I/"; : > "$W/raiz/$I/icon-theme.cache" # o GTK exige o index.theme, que e do pacote hicolor-icon-theme
+	ok "doinst.sh atualiza cache existente, 2 vezes" "$(doinst)$(doinst) $(grep -c vaio-painel "$W/raiz/$I/icon-theme.cache")" "00 1"
+	(	for f in update-desktop-database gtk-update-icon-cache; do mount --bind /dev/null /usr/bin/$f; done
+		ok "doinst.sh sem as ferramentas" "$(doinst)" 0; umount /usr/bin/update-desktop-database /usr/bin/gtk-update-icon-cache; exit $FAILS ); FAILS=$?
+	# instalacao em outra raiz (ROOT=), sem tocar no resto
+	/sbin/installpkg --terse --root "$W/raiz2" "$PKG" > "$W/raiz.log" 2>&1; ok "installpkg --root" "$? $(cd "$W/raiz2" && tar -tJf "$PKG" | grep -v '/$' | grep -v '^install/' | xargs ls | wc -l)" "0 $N"
 	/sbin/upgradepkg --reinstall "$PKG" > "$W/up.log" 2>&1; ok "upgradepkg --reinstall" "$? $(installed)" "0 $N"
 	/sbin/removepkg "$BASE" > "$W/rm.log" 2>&1; ok "removepkg: nenhum arquivo restante" "$? $(installed)" "0 0"
 	ok "diretorios vazios removidos" "$(ls -d /usr/lib64/ladspa /usr/doc/vaio-audio-fix* 2>/dev/null | wc -l)" 0
 	ok "arquivo do administrador preservado" "$(cat /etc/pipewire/vaio-output.conf.d-teste)" '# ajuste do administrador'
 	ok "outros pacotes intactos (pipewire.conf, autostart)" "$(ls /usr/share/pipewire/pipewire.conf /etc/xdg/autostart/pipewire.desktop | wc -l)" 2
 	echo "Sobras no sistema (fora do historico do pkgtools e do teste):"
-	(cd "$W" && find usr/u etc/u -type f | grep -vE 'vaio-output.conf.d-teste|/ld\.so\.cache$' || echo "  nenhuma")
+	(cd "$W" && find usr/u etc/u -type f | grep -vE 'vaio-output.conf.d-teste|/(ld\.so|mimeinfo)\.cache$' || echo "  nenhuma")
 	echo "Falhas: $FAILS"; exit $FAILS ;;
 esac
 
@@ -118,6 +128,12 @@ for f in vaio-saida vaio-painel; do python3 -c 'import ast,sys; ast.parse(open(s
 for f in "$T"/usr/share/pipewire/*.conf; do spa-json-dump "$f" | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["context.modules"]) == 5'; ok "SPA-JSON $(basename "$f")" $? 0; done
 desktop-file-validate "$T"/etc/xdg/autostart/*.desktop "$T"/usr/share/applications/*.desktop; ok "desktop-file-validate" $? 0
 ok "slack-desc: 11 linhas, ate 70 colunas" "$(grep -c '^vaio-audio-fix:' "$T/install/slack-desc") $(sed -n 's/^vaio-audio-fix: //p' "$T/install/slack-desc" | awk 'length > 70' | wc -l)" "11 0"
+ok "slack-desc: regua alinhada com os dois-pontos" "$(grep -n 'handy-ruler' "$T/install/slack-desc" | cut -d: -f2 | awk '{print index($0, "|")}')" 15
+ok "instalador: so slack-desc e doinst.sh" "$(ls "$T/install" | tr '\n' ' ')" "doinst.sh slack-desc "; sh -n "$T/install/doinst.sh"; ok "sintaxe doinst.sh" $? 0
+ok "permissoes 755/644" "$(find "$T" -type d ! -perm 755 -o -type f ! -perm 644 ! -perm 755 | wc -l)" 0
+D=$(echo "$T"/usr/doc/*); ok "documentacao: licenca, SlackBuild e links do README" "$(cd "$D" && ls LICENSE README.md README.slackware vaio-audio-fix.SlackBuild $(grep -o '](reports/[^)]*)' README.md | tr -d ']()') > /dev/null 2>&1; echo $?)" 0
+ok "sem .la, .a, __pycache__ ou restos de build" "$(find "$T" -name '*.la' -o -name '*.a' -o -name '*.o' -o -name '*.pyc' -o -name '__pycache__' | wc -l)" 0
+ok "bibliotecas sem simbolos de depuracao" "$(file "$T"/usr/lib64/ladspa/*.so | grep -c 'not stripped')" 0
 ok "bibliotecas resolvidas" "$(ldd "$T"/usr/lib64/ladspa/*.so | grep -c 'not found')" 0
 ok "mesmos nomes de autostart da instalacao por usuario" "$(cd "$T/etc/xdg/autostart" && ls | tr '\n' ' ')" "$(cd "$ROOT/configs" && ls ./*.desktop | sed 's|./||' | tr '\n' ' ')"
 echo "== instalacao (overlay)"; mkdir "$T/w"
