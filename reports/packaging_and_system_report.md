@@ -71,7 +71,6 @@ use a cópia em `~/.config/autostart` com `Hidden=true`.
 
 ## 5. Pendências
 - **Licença:** resolvida na 1.1.0 com o arquivo `LICENSE` (MIT, como os plugins já declaravam).
-- **Repositório privado:** o `slack-desc` aponta para ele; outros usuários não conseguem abrir.
 - **Alcance:** só o VJFE41F11X foi medido. Outros modelos VJFE podem ter alto-falantes diferentes.
 
 ## 6. Pacote 1.1.0
@@ -94,5 +93,5 @@ O modo `real` do teste (filtros do pacote na placa de verdade) só foi executado
 
 **Escolhas que fogem do SlackBuilds.org**
 - O código-fonte está no mesmo repositório, então o SlackBuild compila a cópia local em vez de um `.tar.gz` baixado.
-- Não há arquivo `.info`. O SlackBuilds.org aceita só a versão estável do Slackware e exige download público; este
-  projeto é para o -current e o repositório é privado.
+- Não há arquivo `.info`. O SlackBuilds.org aceita só a versão estável do Slackware; este projeto é para o
+  -current.
